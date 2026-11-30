@@ -3,6 +3,8 @@
   "version": "0.3.0",
   "description": "TypeScript client for Code-Harness sandboxes and browsers, with a deepagents backend and LangChain middleware",
   "type": "module",
+  "license": "Apache-2.0",
+  "homepage": "https://yeaung276.github.io/agent-harness/sdk.html",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/yeaung276/agent-harness.git",
