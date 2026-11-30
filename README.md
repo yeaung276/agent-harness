@@ -2,8 +2,8 @@
 
 # Code-Harness
 
-**Sandboxes and browsers for AI agents.**
-Give an agent a Linux workspace to write code in, run it, launch the app and check it in a real browser.
+**A sandbox and a browser in the same place, so your agent can test your web app directly.**
+The agent writes and runs code in the sandbox, launches the app, and opens it in a real browser running right next to it.
 
 [![release images](https://github.com/yeaung276/agent-harness/actions/workflows/release-images.yml/badge.svg)](https://github.com/yeaung276/agent-harness/actions/workflows/release-images.yml)
 [![npm](https://img.shields.io/npm/v/@code-harness/sdk?label=%40code-harness%2Fsdk)](https://www.npmjs.com/package/@code-harness/sdk)
