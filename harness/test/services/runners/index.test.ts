@@ -43,9 +43,9 @@ afterAll(async () => {
   await app.close()
 })
 
-const newRunner = async () => {
+const newRunner = async (group = 'macs') => {
   const name = `runner-${crypto.randomUUID()}`
-  const token = await registry.create(userId, name)
+  const token = await registry.create(userId, group, name)
   const runner = await registry.verify(token)
   return { name, token, id: runner!.id }
 }
@@ -67,12 +67,23 @@ describe('runner tokens', () => {
     expect(await registry.verify('rnr_unknown')).toBeNull()
   })
 
-  test('a second runner with the same name is refused with 409', async () => {
+  test('a second runner with the same name in the same group is refused with 409', async () => {
     const { name } = await newRunner()
 
-    const err = await registry.create(userId, name).catch(e => e)
+    const err = await registry.create(userId, 'macs', name).catch(e => e)
     expect(err).toBeInstanceOf(HttpError)
     expect((err as HttpError).status).toBe(409)
+  })
+
+  test('the same name in another group is a second runner, listed with its group', async () => {
+    const { name, id } = await newRunner()
+
+    const token = await registry.create(userId, 'linux', name)
+
+    const other = await registry.verify(token)
+    expect(other!.id).not.toBe(id)
+    const { items } = await registry.list({ limit: 1_000, offset: 0 })
+    expect(items.find(item => item.id === other!.id)).toMatchObject({ group: 'linux', name })
   })
 
   test('a deleted runner is gone from the list and its token no longer verifies', async () => {

@@ -22,6 +22,10 @@
 
   <form method="post" action="/runners" class="mt-6 flex flex-wrap items-end gap-3">
     <label class="block">
+      <span class="text-sm font-medium">Group</span>
+      <input name="group" required maxlength="64" class="mt-1 block w-48 rounded-md border border-gray-300 px-3 py-2 text-sm">
+    </label>
+    <label class="block">
       <span class="text-sm font-medium">Name</span>
       <input name="name" required maxlength="100" class="mt-1 block w-64 rounded-md border border-gray-300 px-3 py-2 text-sm">
     </label>
@@ -32,6 +36,7 @@
     <table class="w-full text-left text-sm">
       <thead class="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
         <tr>
+          <th class="px-4 py-2.5 font-medium">Group</th>
           <th class="px-4 py-2.5 font-medium">Name</th>
           <th class="px-4 py-2.5 font-medium">Status</th>
           <th class="px-4 py-2.5 font-medium">Token</th>
@@ -45,10 +50,11 @@
       </thead>
       <tbody class="divide-y divide-gray-200">
         <% if (!it.runners.length) { %>
-        <tr><td colspan="9" class="px-4 py-6 text-center text-gray-500"><%= it.pagination.total ? 'No runners on this page.' : 'No runners yet.' %></td></tr>
+        <tr><td colspan="10" class="px-4 py-6 text-center text-gray-500"><%= it.pagination.total ? 'No runners on this page.' : 'No runners yet.' %></td></tr>
         <% } %>
         <% it.runners.forEach(runner => { %>
         <tr>
+          <td class="px-4 py-2.5 text-gray-600"><%= runner.group %></td>
           <td class="px-4 py-2.5 font-medium"><%= runner.name %></td>
           <td class="px-4 py-2.5">
             <% if (runner.live) { %>

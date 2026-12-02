@@ -1,4 +1,4 @@
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
 
 import type { SessionState } from '../services/chromium/session.ts'
 
@@ -98,28 +98,33 @@ export const browserActivities = pgTable(
   table => [index('browser_activities_browser_created_idx').on(table.browserId, table.createdAt)]
 )
 
-export const runners = pgTable('runners', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull().unique(),
-  tokenHash: text('token_hash').notNull().unique(),
-  tokenStart: text('token_start').notNull(),
-  hostname: text('hostname'),
-  slots: integer('slots'),
-  bases: jsonb('bases')
-    .$type<
-      {
-        base: string
-        version: string | null
-        ready: boolean
-        reason?: string
-        models: { id: string; default: boolean }[]
-      }[]
-    >()
-    .notNull()
-    .default([]),
-  userId: uuid('user_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'restrict' }),
-  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-})
+export const runners = pgTable(
+  'runners',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    group: text('group').notNull(),
+    name: text('name').notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    tokenStart: text('token_start').notNull(),
+    hostname: text('hostname'),
+    slots: integer('slots'),
+    bases: jsonb('bases')
+      .$type<
+        {
+          base: string
+          version: string | null
+          ready: boolean
+          reason?: string
+          models: { id: string; default: boolean }[]
+        }[]
+      >()
+      .notNull()
+      .default([]),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  table => [unique('runners_group_name_unique').on(table.group, table.name)]
+)

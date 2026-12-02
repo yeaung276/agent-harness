@@ -114,15 +114,15 @@ export const createRunnerRegistry = ({ db, redis, pod }: { db: Db; redis: Redis;
       for (const { socket } of connections.values()) socket.close(1012, 'server restarting')
     },
 
-    create: async (userId: string, name: string) => {
+    create: async (userId: string, group: string, name: string) => {
       const token = PREFIX + randomBytes(32).toString('base64url')
       const [row] = await db
         .insert(runners)
-        .values({ userId, name, tokenHash: hash(token), tokenStart: token.slice(0, PREFIX.length + 4) })
-        .onConflictDoNothing({ target: runners.name })
+        .values({ userId, group, name, tokenHash: hash(token), tokenStart: token.slice(0, PREFIX.length + 4) })
+        .onConflictDoNothing({ target: [runners.group, runners.name] })
         .returning({ id: runners.id })
-      if (!row) throw new HttpError(409, 'A runner already has this name')
-      log.info({ runnerId: row.id, name, userId }, 'runner created')
+      if (!row) throw new HttpError(409, 'A runner in this group already has this name')
+      log.info({ runnerId: row.id, group, name, userId }, 'runner created')
 
       return token
     },
@@ -132,6 +132,7 @@ export const createRunnerRegistry = ({ db, redis, pod }: { db: Db; redis: Redis;
         db
           .select({
             id: runners.id,
+            group: runners.group,
             name: runners.name,
             tokenStart: runners.tokenStart,
             hostname: runners.hostname,

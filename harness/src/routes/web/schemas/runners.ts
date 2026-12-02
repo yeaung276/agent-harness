@@ -1,6 +1,9 @@
 import { Type } from 'typebox'
 
-export const CreateRunnerBody = Type.Object({ name: Type.String({ minLength: 1, maxLength: 100, pattern: '\\S' }) })
+export const CreateRunnerBody = Type.Object({
+  group: Type.String({ minLength: 1, maxLength: 64, pattern: '\\S' }),
+  name: Type.String({ minLength: 1, maxLength: 100, pattern: '\\S' }),
+})
 
 export const RunnersQuery = Type.Object({ page: Type.Integer({ minimum: 1, default: 1 }) })
 

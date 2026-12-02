@@ -43,7 +43,7 @@ afterAll(async () => {
 
 const newRunner = async () => {
   const name = `runner-${crypto.randomUUID()}`
-  const token = await app.runnerRegistry.create(user!.id, name)
+  const token = await app.runnerRegistry.create(user!.id, 'macs', name)
   return { name, token, id: (await app.runnerRegistry.verify(token))!.id }
 }
 

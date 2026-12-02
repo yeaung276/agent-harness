@@ -23,6 +23,7 @@ export const runners: FastifyPluginAsyncTypebox = async app => {
       error,
       runners: items.map(item => ({
         id: item.id,
+        group: item.group,
         name: item.name,
         tokenStart: item.tokenStart,
         live: live.has(item.id),
@@ -52,9 +53,10 @@ export const runners: FastifyPluginAsyncTypebox = async app => {
 
   // the new token is in this response only, with the command that runs the runner; it is not stored and can't be shown again
   app.post('/runners', { schema: { body: CreateRunnerBody } }, async (request, reply) => {
+    const group = request.body.group.trim()
     const name = request.body.name.trim()
     try {
-      const token = await app.runnerRegistry.create(request.userId, name)
+      const token = await app.runnerRegistry.create(request.userId, group, name)
       return reply.viewAsync('runners', await view(1, { created: { name, token } }))
     } catch (err) {
       if (!(err instanceof HttpError)) throw err

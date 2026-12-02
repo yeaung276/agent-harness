@@ -25,13 +25,13 @@ const signIn = async () => {
   return { email, cookies: { sid: res.cookies.find(cookie => cookie.name === 'sid')!.value } }
 }
 
-const addRunner = async (cookies: { sid: string }, name = `runner-${crypto.randomUUID()}`) => {
+const addRunner = async (cookies: { sid: string }, name = `runner-${crypto.randomUUID()}`, group = 'macs') => {
   const res = await app.inject({
     method: 'POST',
     url: '/runners',
     cookies,
     headers: form,
-    payload: new URLSearchParams({ name }).toString(),
+    payload: new URLSearchParams({ group, name }).toString(),
   })
   return { res, name, token: res.body.match(/rnr_[\w-]{43}/)?.[0] }
 }
@@ -75,15 +75,28 @@ describe('Runners page', () => {
     expect(second.body).toContain(`21–${Math.min(40, total)} of ${total}`)
   })
 
-  test('a name already taken is refused with 409 on the page', async () => {
+  test('a name already taken in the group is refused with 409 on the page', async () => {
     const { cookies } = await signIn()
     const { name } = await addRunner(cookies)
 
     const { res, token } = await addRunner(cookies, name)
 
     expect(res.statusCode).toBe(409)
-    expect(res.body).toContain('A runner already has this name')
+    expect(res.body).toContain('A runner in this group already has this name')
     expect(token).toBeUndefined()
+  })
+
+  test('the same name in another group is added, and the list shows each group', async () => {
+    const { cookies } = await signIn()
+    const { name } = await addRunner(cookies)
+
+    const { res, token } = await addRunner(cookies, name, 'linux')
+
+    expect(res.statusCode).toBe(200)
+    expect(token).toBeDefined()
+    const list = (await app.inject({ url: '/runners', cookies })).body
+    expect(list).toMatch(new RegExp(`macs</td>\\s*<td[^>]*>${name}</td>`))
+    expect(list).toMatch(new RegExp(`linux</td>\\s*<td[^>]*>${name}</td>`))
   })
 
   test('a runner is offline until it holds uhp:runner, then live', async () => {
