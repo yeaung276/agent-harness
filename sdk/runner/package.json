@@ -1,0 +1,31 @@
+{
+  "name": "@code-harness/runner",
+  "version": "0.1.0",
+  "description": "Connects a machine's Claude Code and Codex to a Code-Harness server, which runs UHP tasks on them",
+  "type": "module",
+  "license": "Apache-2.0",
+  "homepage": "https://yeaung276.github.io/agent-harness/uhp-server.html",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yeaung276/agent-harness.git",
+    "directory": "sdk/runner"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "bin": {
+    "code-harness-runner": "./src/index.ts"
+  },
+  "files": ["src"],
+  "engines": {
+    "bun": ">=1.4"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.3",
+    "typescript": "^7.0.2"
+  }
+}

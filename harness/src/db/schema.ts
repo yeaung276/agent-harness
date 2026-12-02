@@ -97,3 +97,29 @@ export const browserActivities = pgTable(
   },
   table => [index('browser_activities_browser_created_idx').on(table.browserId, table.createdAt)]
 )
+
+export const runners = pgTable('runners', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull().unique(),
+  tokenHash: text('token_hash').notNull().unique(),
+  tokenStart: text('token_start').notNull(),
+  hostname: text('hostname'),
+  slots: integer('slots'),
+  bases: jsonb('bases')
+    .$type<
+      {
+        base: string
+        version: string | null
+        ready: boolean
+        reason?: string
+        models: { id: string; default: boolean }[]
+      }[]
+    >()
+    .notNull()
+    .default([]),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'restrict' }),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "packageManager": "bun@1.4.3",
-  "workspaces": ["harness", "sdk/js"],
+  "workspaces": ["harness", "sdk/js", "sdk/runner"],
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
     "dev:harness": "bun run --filter harness dev",

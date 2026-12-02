@@ -11,11 +11,13 @@ import { logStream } from './plugins/log-stream.ts'
 import { multipart } from './plugins/multipart.ts'
 import { proxy } from './plugins/proxy.ts'
 import { redis } from './plugins/redis.ts'
+import { runnerRegistry } from './plugins/runner-registry.ts'
 import { sandbox } from './plugins/sandbox.ts'
 import { services } from './plugins/services.ts'
 import { workerRegistry } from './plugins/worker-registry.ts'
 import { api } from './routes/api/index.ts'
 import { mcp } from './routes/mcp/index.ts'
+import { runnerRoutes } from './routes/runners/index.ts'
 import { web } from './routes/web/index.ts'
 import { workerRoutes } from './routes/workers/index.ts'
 import { HttpError } from './services/http-error.ts'
@@ -87,10 +89,12 @@ const buildServer = async (config: Config) => {
   await app.register(workerRegistry)
   await app.register(proxy)
   await app.register(multipart)
+  await app.register(runnerRegistry)
 
   await app.register(api, { prefix: '/api/v1' })
   await app.register(mcp, { prefix: '/mcp' })
   await app.register(workerRoutes, { prefix: '/workers' })
+  await app.register(runnerRoutes, { prefix: '/uhp' })
   await app.register(web, { docsFolder: join(import.meta.dirname, '..', '..', 'docs') })
 
   return app

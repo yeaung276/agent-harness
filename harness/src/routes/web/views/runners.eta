@@ -1,0 +1,94 @@
+<% layout('./app') %>
+<div class="px-8 py-6">
+  <h1 class="text-xl font-semibold tracking-tight">Runners</h1>
+  <p class="mt-1 text-sm text-gray-600">Machines that run Claude Code or Codex for UHP tasks. Adding a runner gives the command that connects its machine. Deleting a runner disconnects it within 10 seconds.</p>
+
+  <% if (it.created) { %>
+  <div class="mt-6 rounded-lg border border-green-200 bg-green-50 p-4">
+    <p class="text-sm font-medium text-green-900">Run this on the machine of <%= it.created.name %>. Copy it now: it holds the runner's token, which you won't be able to see again.</p>
+    <code class="mt-2 block select-all break-all rounded-md border border-green-200 bg-white px-3 py-2 font-mono text-sm">bunx @code-harness/runner --server <span data-origin>&lt;this server&gt;</span> --token <%= it.created.token %></code>
+    <p class="mt-2 text-xs text-green-900">The machine needs Bun, and Claude Code or Codex installed and logged in.</p>
+  </div>
+  <script>
+    document.querySelectorAll('[data-origin]').forEach(element => {
+      element.textContent = location.origin
+    })
+  </script>
+  <% } %>
+
+  <% if (it.error) { %>
+  <p class="mt-6 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"><%= it.error %></p>
+  <% } %>
+
+  <form method="post" action="/runners" class="mt-6 flex flex-wrap items-end gap-3">
+    <label class="block">
+      <span class="text-sm font-medium">Name</span>
+      <input name="name" required maxlength="100" class="mt-1 block w-64 rounded-md border border-gray-300 px-3 py-2 text-sm">
+    </label>
+    <button type="submit" class="rounded-md bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-700">Add runner</button>
+  </form>
+
+  <div class="mt-6 overflow-x-auto rounded-lg border border-gray-200">
+    <table class="w-full text-left text-sm">
+      <thead class="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
+        <tr>
+          <th class="px-4 py-2.5 font-medium">Name</th>
+          <th class="px-4 py-2.5 font-medium">Status</th>
+          <th class="px-4 py-2.5 font-medium">Token</th>
+          <th class="px-4 py-2.5 font-medium">Hostname</th>
+          <th class="px-4 py-2.5 font-medium">Bases</th>
+          <th class="px-4 py-2.5 font-medium">Slots</th>
+          <th class="px-4 py-2.5 font-medium">Last seen</th>
+          <th class="px-4 py-2.5 font-medium">Added by</th>
+          <th class="px-4 py-2.5"></th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-gray-200">
+        <% if (!it.runners.length) { %>
+        <tr><td colspan="9" class="px-4 py-6 text-center text-gray-500"><%= it.pagination.total ? 'No runners on this page.' : 'No runners yet.' %></td></tr>
+        <% } %>
+        <% it.runners.forEach(runner => { %>
+        <tr>
+          <td class="px-4 py-2.5 font-medium"><%= runner.name %></td>
+          <td class="px-4 py-2.5">
+            <% if (runner.live) { %>
+            <span class="inline-flex items-center gap-1.5 text-green-700"><span class="h-2 w-2 rounded-full bg-green-500"></span>Live</span>
+            <% } else { %>
+            <span class="inline-flex items-center gap-1.5 text-gray-500"><span class="h-2 w-2 rounded-full bg-gray-300"></span>Offline</span>
+            <% } %>
+          </td>
+          <td class="px-4 py-2.5 font-mono text-gray-600"><%= runner.tokenStart %>…</td>
+          <td class="px-4 py-2.5 font-mono text-gray-600"><%= runner.hostname %></td>
+          <td class="px-4 py-2.5 text-gray-600"><%= runner.bases %></td>
+          <td class="px-4 py-2.5 text-gray-600"><%= runner.slots %></td>
+          <td class="px-4 py-2.5 text-gray-600"><%= runner.lastSeen %></td>
+          <td class="px-4 py-2.5 text-gray-600"><%= runner.createdBy %></td>
+          <td class="px-4 py-2.5 text-right">
+            <form method="post" action="/runners/<%= runner.id %>/delete" onsubmit="return confirm('Delete this runner? It will be disconnected and its token will stop working.')">
+              <button type="submit" class="text-sm text-red-600 hover:text-red-800">Delete</button>
+            </form>
+          </td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+
+  <% if (it.pagination.total) { %>
+  <nav class="mt-3 flex items-center justify-between text-sm text-gray-600" aria-label="Pagination">
+    <span><%= it.runners.length ? `${it.pagination.from}–${it.pagination.to} of ${it.pagination.total}` : `${it.pagination.total} in all` %></span>
+    <div class="flex gap-2">
+      <% if (it.pagination.prev) { %>
+      <a href="/runners?page=<%= it.pagination.prev %>" class="rounded-md border border-gray-300 px-3 py-1.5 hover:bg-gray-50">Previous</a>
+      <% } else { %>
+      <span class="rounded-md border border-gray-200 px-3 py-1.5 text-gray-300">Previous</span>
+      <% } %>
+      <% if (it.pagination.next) { %>
+      <a href="/runners?page=<%= it.pagination.next %>" class="rounded-md border border-gray-300 px-3 py-1.5 hover:bg-gray-50">Next</a>
+      <% } else { %>
+      <span class="rounded-md border border-gray-200 px-3 py-1.5 text-gray-300">Next</span>
+      <% } %>
+    </div>
+  </nav>
+  <% } %>
+</div>

@@ -2,6 +2,7 @@
 <% const nav = [
   { id: 'workspaces', title: 'Workspaces', href: '/workspaces' },
   { id: 'browsers', title: 'Browsers', href: '/browsers' },
+  { id: 'runners', title: 'UHP Runners', href: '/runners' },
   { id: 'machines', title: 'Machines', href: '/machines' },
   { id: 'tokens', title: 'API tokens', href: '/tokens' },
   { id: 'docs', title: 'Docs', href: '/docs/' },
