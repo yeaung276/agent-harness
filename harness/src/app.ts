@@ -13,7 +13,7 @@ import { proxy } from './plugins/proxy.ts'
 import { redis } from './plugins/redis.ts'
 import { sandbox } from './plugins/sandbox.ts'
 import { services } from './plugins/services.ts'
-import { workers } from './plugins/workers.ts'
+import { workerRegistry } from './plugins/worker-registry.ts'
 import { api } from './routes/api/index.ts'
 import { mcp } from './routes/mcp/index.ts'
 import { web } from './routes/web/index.ts'
@@ -84,7 +84,7 @@ const buildServer = async (config: Config) => {
   await app.register(redis)
   await app.register(services)
 
-  await app.register(workers)
+  await app.register(workerRegistry)
   await app.register(proxy)
   await app.register(multipart)
 

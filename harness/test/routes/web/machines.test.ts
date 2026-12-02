@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 
 import { loadConfig } from '../../../src/config.ts'
 import { users, workers as workersTable } from '../../../src/db/schema.ts'
-import { workers } from '../../../src/plugins/workers.ts'
+import { workerRegistry } from '../../../src/plugins/worker-registry.ts'
 import { buildTestApp } from '../../test-app.ts'
 import { createTestCa } from '../../worker-ca.ts'
 
@@ -16,7 +16,7 @@ const app = await buildTestApp(
     WORKER_CA_CERT: ca.cert,
   })
 )
-await app.register(workers)
+await app.register(workerRegistry)
 
 afterAll(() => app.close())
 

@@ -3,7 +3,7 @@ import { X509Certificate } from 'node:crypto'
 
 import { loadConfig } from '../../../src/config.ts'
 import { workers as workersTable } from '../../../src/db/schema.ts'
-import { workers } from '../../../src/plugins/workers.ts'
+import { workerRegistry } from '../../../src/plugins/worker-registry.ts'
 import { createCsr } from '../../../src/services/workers/index.ts'
 import { buildTestApp } from '../../test-app.ts'
 import { createTestCa } from '../../worker-ca.ts'
@@ -25,14 +25,14 @@ const app = await buildTestApp(
     WORKER_CA_CERT: ca.cert,
   })
 )
-await app.register(workers)
+await app.register(workerRegistry)
 await app.ready()
 
 afterAll(() => app.close())
 
 describe('the server certificate', () => {
   test('is signed by the CA for client auth only', () => {
-    const cert = new X509Certificate(app.workers.serverCert.cert)
+    const cert = new X509Certificate(app.workerRegistry.serverCert.cert)
 
     expect(cert.verify(caCert.publicKey)).toBeTrue()
     expect(cert.subject).toBe('CN=server')
@@ -43,7 +43,7 @@ describe('the server certificate', () => {
 describe('register', () => {
   test('signs the worker certificate for server auth under its hostname', async () => {
     const { csr } = await createCsr('worker-0')
-    const registered = await app.workers.register({ hostname: 'worker-0', address: '10.0.0.5:3000', csr })
+    const registered = await app.workerRegistry.register({ hostname: 'worker-0', address: '10.0.0.5:3000', csr })
     const cert = new X509Certificate(registered.cert)
 
     expect(cert.verify(caCert.publicKey)).toBeTrue()
@@ -56,7 +56,7 @@ describe('register', () => {
 
   test('records the worker and writes its address for routing', async () => {
     const { csr } = await createCsr('worker-1')
-    await app.workers.register({ hostname: 'worker-1', address: '10.0.0.6:3000', csr })
+    await app.workerRegistry.register({ hostname: 'worker-1', address: '10.0.0.6:3000', csr })
 
     expect(await app.redis.hgetall('pods:worker-1')).toEqual({ hostname: 'worker-1', address: '10.0.0.6:3000' })
     expect(await app.redis.ttl('pods:worker-1')).toBeGreaterThan(0)
@@ -68,7 +68,7 @@ describe('register', () => {
   test('refuses a CSR for another hostname', async () => {
     const { csr } = await createCsr('worker-2')
 
-    await expect(app.workers.register({ hostname: 'worker-0', address: 'a:1', csr })).rejects.toMatchObject({
+    await expect(app.workerRegistry.register({ hostname: 'worker-0', address: 'a:1', csr })).rejects.toMatchObject({
       status: 400,
     })
   })

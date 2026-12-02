@@ -10,7 +10,7 @@ const mb = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MB`
 
 export const machines: FastifyPluginAsyncTypebox = async app => {
   app.get('/machines', async (_request, reply) => {
-    const workers = await app.workers.list()
+    const workers = await app.workerRegistry.list()
 
     return reply.viewAsync('machines', {
       title: 'Machines',
@@ -26,7 +26,7 @@ export const machines: FastifyPluginAsyncTypebox = async app => {
   })
 
   app.get('/machines/:name', { schema: { params: Type.Object({ name: Type.String() }) } }, async (request, reply) => {
-    const worker = await app.workers.get(request.params.name)
+    const worker = await app.workerRegistry.get(request.params.name)
     const percent = (used: number | null, total: number | null) =>
       used === null || !total ? null : Math.min(100, Math.round((used / total) * 100))
 
@@ -66,7 +66,7 @@ export const machines: FastifyPluginAsyncTypebox = async app => {
         querystring: Type.Object({ before: Type.Optional(Type.String({ pattern: STREAM_ID })) }),
       },
     },
-    async request => ({ lines: await app.workers.logs(request.params.name, request.query.before) })
+    async request => ({ lines: await app.workerRegistry.logs(request.params.name, request.query.before) })
   )
 
   app.get(

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import Fastify from 'fastify'
 
 import { loadConfig } from '../../../src/config.ts'
-import { workers } from '../../../src/plugins/workers.ts'
+import { workerRegistry } from '../../../src/plugins/worker-registry.ts'
 import { workerRoutes } from '../../../src/routes/workers/index.ts'
 import { registerWithServer } from '../../../src/services/workers/registration.ts'
 import { buildTestApp } from '../../test-app.ts'
@@ -21,7 +21,7 @@ const env = {
 }
 
 const server = await buildTestApp(loadConfig({ ...env, WORKER_CA_KEY: ca.key, WORKER_CA_CERT: ca.cert }))
-await server.register(workers)
+await server.register(workerRegistry)
 await server.register(workerRoutes, { prefix: '/workers' })
 await server.listen({ host: '127.0.0.1', port: 0 })
 
@@ -49,7 +49,7 @@ const callAs = (client: { key: string; cert: string }) =>
 
 describe('registerWithServer', () => {
   test('serves mTLS that the server certificate can call', async () => {
-    const res = await callAs(server.workers.serverCert)
+    const res = await callAs(server.workerRegistry.serverCert)
 
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ pong: true })
@@ -61,14 +61,14 @@ describe('registerWithServer', () => {
 
   test('is reachable through the server call at its routing address', async () => {
     await server.redis.hset('pods:worker-0', 'address', new URL(workerUrl).host)
-    const res = await server.workers.call('worker-0', '/internal/ping')
+    const res = await server.workerRegistry.call('worker-0', '/internal/ping')
 
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ pong: true })
   })
 
   test('is not called without a routing address', async () => {
-    await expect(server.workers.call('worker-9', '/internal/ping')).rejects.toMatchObject({ status: 503 })
+    await expect(server.workerRegistry.call('worker-9', '/internal/ping')).rejects.toMatchObject({ status: 503 })
   })
 
   test('fails the handshake without a client certificate', async () => {

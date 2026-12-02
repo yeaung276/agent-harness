@@ -16,7 +16,7 @@ export const proxy = fp(
     const service = createProxy({
       workspaces: app.services.workspaces,
       placement: app.services.placement,
-      workers: app.workers,
+      registry: app.workerRegistry,
       proxyUrl: app.config.PROXY_URL,
       proxyMode: app.config.PROXY_MODE,
       tokenSecret: app.config.PROXY_TOKEN_SECRET,

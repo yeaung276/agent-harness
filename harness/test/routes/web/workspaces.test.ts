@@ -28,7 +28,7 @@ const app = await buildTestApp(
 const sent: { worker: string; path: string; body: Record<string, unknown> }[] = []
 
 // the worker's internal API, as the server reaches it over mTLS
-app.decorate('workers', {
+app.decorate('workerRegistry', {
   call: async (worker: string, path: string, init: RequestInit) => {
     sent.push({ worker, path, body: JSON.parse(String(init.body)) })
     return Response.json({ lines: ['listening on 3000'] })

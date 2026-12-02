@@ -11,7 +11,7 @@ import type { Duplex } from 'node:stream'
 import { loadConfig } from '../../../src/config.ts'
 import { users } from '../../../src/db/schema.ts'
 import { proxy } from '../../../src/plugins/proxy.ts'
-import { workers } from '../../../src/plugins/workers.ts'
+import { workerRegistry } from '../../../src/plugins/worker-registry.ts'
 import { createPlacementService } from '../../../src/services/placement/index.ts'
 import { WORKSPACE_APP_HEADER } from '../../../src/services/sandbox/port-forwarder.ts'
 import { createCsr } from '../../../src/services/workers/index.ts'
@@ -33,14 +33,14 @@ const app = await buildTestApp(
     WORKSPACES_DIR: workspacesDir,
   })
 )
-await app.register(workers)
+await app.register(workerRegistry)
 await app.register(proxy)
 await app.listen({ host: '127.0.0.1', port: 0 })
 const proxyPort = (app.proxy.server.address() as AddressInfo).port
 
 // worker-0's port forwarder, over the same mTLS the server calls it with
 const { key, csr } = await createCsr('worker-0')
-const { cert } = await app.workers.register({ hostname: 'worker-0', address: 'pending', csr })
+const { cert } = await app.workerRegistry.register({ hostname: 'worker-0', address: 'pending', csr })
 const upgrades: { app: string | undefined; socket: Duplex }[] = []
 const worker = https.createServer({ key, cert, ca: ca.cert, requestCert: true })
 worker.on('upgrade', (req, socket) => {

@@ -4,7 +4,7 @@ import { HttpError } from '../../services/http-error.ts'
 
 // calls a worker's internal API; a worker's error answers with its own status
 export const forward = async (app: FastifyInstance, worker: string, path: string, body: unknown): Promise<unknown> => {
-  const res = await app.workers
+  const res = await app.workerRegistry
     .call(worker, path, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

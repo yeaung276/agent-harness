@@ -31,7 +31,7 @@ let sent: Sent[] = []
 let answer: (() => Response) | null = null
 
 // the worker's internal API, as the server reaches it over mTLS
-app.decorate('workers', {
+app.decorate('workerRegistry', {
   call: async (worker: string, path: string, init: RequestInit) => {
     sent.push({ worker, path, body: JSON.parse(String(init.body)) })
     return answer ? answer() : new Response(null, { status: 204 })

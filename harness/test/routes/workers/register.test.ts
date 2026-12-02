@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
 import { loadConfig } from '../../../src/config.ts'
-import { workers } from '../../../src/plugins/workers.ts'
+import { workerRegistry } from '../../../src/plugins/worker-registry.ts'
 import { workerRoutes } from '../../../src/routes/workers/index.ts'
 import { createCsr } from '../../../src/services/workers/index.ts'
 import { open, type Sealed, seal } from '../../../src/services/workers/seal.ts'
@@ -23,7 +23,7 @@ const app = await buildTestApp(
     WORKER_CA_CERT: ca.cert,
   })
 )
-await app.register(workers)
+await app.register(workerRegistry)
 await app.register(workerRoutes, { prefix: '/workers' })
 
 afterAll(() => app.close())

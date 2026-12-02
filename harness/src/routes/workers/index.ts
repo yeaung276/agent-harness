@@ -31,6 +31,6 @@ export const workerRoutes: FastifyPluginAsyncTypebox = async app => {
     if (Math.abs(Date.now() - registration.time) > MAX_CLOCK_DRIFT_MS)
       throw new HttpError(401, 'the registration is too old')
 
-    return seal(secret, { ...(await app.workers.register(registration)), nonce: request.body.nonce })
+    return seal(secret, { ...(await app.workerRegistry.register(registration)), nonce: request.body.nonce })
   })
 }

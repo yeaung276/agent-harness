@@ -8,7 +8,7 @@ import { logger } from '../../logger.ts'
 import { HttpError } from '../http-error.ts'
 import type { createPlacementService } from '../placement/index.ts'
 import { WORKSPACE_APP_HEADER } from '../sandbox/port-forwarder.ts'
-import type { createWorkerService } from '../workers/index.ts'
+import type { createWorkerRegistry } from '../workers/index.ts'
 import type { createWorkspaceService } from '../workspaces/index.ts'
 
 const log = logger('proxy')
@@ -90,14 +90,14 @@ const wakeFailed = (message: string) =>
 export const createProxy = ({
   workspaces,
   placement,
-  workers,
+  registry,
   proxyUrl,
   proxyMode,
   tokenSecret,
 }: {
   workspaces: ReturnType<typeof createWorkspaceService>
   placement: ReturnType<typeof createPlacementService>
-  workers: Awaited<ReturnType<typeof createWorkerService>>
+  registry: Awaited<ReturnType<typeof createWorkerRegistry>>
   proxyUrl: string
   proxyMode: 'subdomain' | 'cookie'
   tokenSecret: string | undefined
@@ -137,7 +137,7 @@ export const createProxy = ({
     return label
   }
 
-  const sessionOf = (worker: string, tls: Awaited<ReturnType<typeof workers.getConnectionInfo>>['tls']) => {
+  const sessionOf = (worker: string, tls: Awaited<ReturnType<typeof registry.getConnectionInfo>>['tls']) => {
     let session = sessions.get(worker)
     if (!session) {
       session = new Bun.FetchSession({ tls })
@@ -156,7 +156,7 @@ export const createProxy = ({
       waking = true
       return placement.workspace(workspaceId, 'any')
     })
-    return { workspaceId, worker, waking, connection: await workers.getConnectionInfo(worker) }
+    return { workspaceId, worker, waking, connection: await registry.getConnectionInfo(worker) }
   }
 
   const answer = (res: ServerResponse, err: HttpError) => {

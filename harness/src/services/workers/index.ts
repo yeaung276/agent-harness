@@ -41,7 +41,7 @@ export const createCsr = async (hostname: string) => {
   return { key: await exportKey(keys.privateKey), csr: csr.toString('pem') }
 }
 
-export const createWorkerService = async ({
+export const createWorkerRegistry = async ({
   db,
   redis,
   caKey,

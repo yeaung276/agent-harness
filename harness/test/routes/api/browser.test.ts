@@ -37,7 +37,7 @@ const answers: Record<string, (call: Sent) => Response | Promise<Response>> = {
 }
 
 // the worker's internal API, as the server reaches it over mTLS
-app.decorate('workers', {
+app.decorate('workerRegistry', {
   call: async (worker: string, path: string, init: RequestInit) => {
     const call = { worker, path, body: JSON.parse(String(init.body)) }
     sent.push(call)
