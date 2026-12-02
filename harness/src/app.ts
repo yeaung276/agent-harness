@@ -38,9 +38,8 @@ const logger = ({ NODE_ENV, LOG_LEVEL }: Config): FastifyServerOptions['logger']
       }
     : { level: LOG_LEVEL }
 
-export const buildApp = async (config: Config) => {
-  const worker = config.APP_MODE === 'worker'
-  const registration = worker && config.NODE_ENV !== 'development' ? await registerWithServer(config) : null
+const buildWorker = async (config: Config) => {
+  const registration = config.NODE_ENV !== 'development' ? await registerWithServer(config) : null
   const app = Fastify({
     logger: logger(config),
     https: registration?.https ?? null,
@@ -48,24 +47,42 @@ export const buildApp = async (config: Config) => {
   bindLogger(app.log)
 
   app.decorate('config', config)
-  // an unexpected error's message can hold internals, such as a failed query with its values, so only its log keeps it
+
   app.setErrorHandler((err: Error & { statusCode?: number }, request, reply) => {
     if (err instanceof HttpError || (err.statusCode !== undefined && err.statusCode < 500)) throw err
     request.log.error({ err }, 'request failed')
     return reply.status(500).send({ statusCode: 500, error: 'Internal Server Error', message: 'Internal Server Error' })
   })
-  // src/ in dev, dist/ in the bundle: drizzle/ sits next to both
-  await app.register(db, { migrationsFolder: join(import.meta.dirname, '..', 'drizzle') })
+  await app.register(db)
   await app.register(redis)
   await app.register(services)
 
-  if (worker) {
-    await app.register(logStream)
-    await app.register(sandbox)
-    await app.register(chromium)
-    if (registration) await app.register(registration.statsReporter)
-    return app
-  }
+  await app.register(logStream)
+  await app.register(sandbox)
+  await app.register(chromium)
+  if (registration) await app.register(registration.statsReporter)
+
+  return app
+}
+
+const buildServer = async (config: Config) => {
+  const app = Fastify({
+    logger: logger(config),
+    https: null,
+  }).withTypeProvider<TypeBoxTypeProvider>()
+  bindLogger(app.log)
+
+  app.decorate('config', config)
+
+  app.setErrorHandler((err: Error & { statusCode?: number }, request, reply) => {
+    if (err instanceof HttpError || (err.statusCode !== undefined && err.statusCode < 500)) throw err
+    request.log.error({ err }, 'request failed')
+    return reply.status(500).send({ statusCode: 500, error: 'Internal Server Error', message: 'Internal Server Error' })
+  })
+
+  await app.register(db, { migrationsFolder: join(import.meta.dirname, '..', 'drizzle') })
+  await app.register(redis)
+  await app.register(services)
 
   await app.register(workers)
   await app.register(proxy)
@@ -78,3 +95,5 @@ export const buildApp = async (config: Config) => {
 
   return app
 }
+
+export const buildApp = (config: Config) => (config.APP_MODE === 'worker' ? buildWorker(config) : buildServer(config))
