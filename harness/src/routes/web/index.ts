@@ -13,6 +13,7 @@ import { health } from './health.ts'
 import { machines } from './machines.ts'
 import { runners } from './runners.ts'
 import { tokens } from './tokens.ts'
+import { uhp } from './uhp.ts'
 import { workspaces } from './workspaces.ts'
 
 export const web: FastifyPluginAsyncTypebox<{ docsFolder: string }> = async (app, { docsFolder }) => {
@@ -35,6 +36,7 @@ export const web: FastifyPluginAsyncTypebox<{ docsFolder: string }> = async (app
     await pages.register(workspaces)
     await pages.register(browsers)
     await pages.register(machines)
+    await pages.register(uhp)
     await pages.register(runners)
     await pages.register(tokens)
     await pages.register(fastifyStatic, { root: docsFolder, prefix: '/docs', redirect: true, decorateReply: false })

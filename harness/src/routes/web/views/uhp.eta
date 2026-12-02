@@ -1,0 +1,178 @@
+<% layout('./app') %>
+<div class="px-8 py-6">
+  <div class="flex items-start justify-between gap-4">
+    <h1 class="text-xl font-semibold tracking-tight">UHP Harnesses</h1>
+    <button type="button" data-create class="rounded-md bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-700">Create harness</button>
+  </div>
+
+  <nav role="tablist" class="mt-4 flex gap-1 border-b border-gray-200 text-sm">
+    <% [['harnesses', 'Harnesses', '/uhp/harnesses']].forEach(([tab, label, href]) => { %>
+    <a role="tab" href="<%= href %>" aria-selected="<%= tab === it.tab %>" class="-mb-px border-b-2 border-transparent px-3 py-2 text-gray-500 hover:text-gray-900 aria-selected:border-gray-900 aria-selected:text-gray-900"><%= label %></a>
+    <% }) %>
+  </nav>
+
+  <dialog id="harness-dialog" class="m-auto w-full max-w-lg rounded-lg border border-gray-200 p-6 shadow-lg backdrop:bg-black/30">
+    <h2 data-title class="text-base font-semibold"><%= it.editId ? `Edit ${it.form?.name ?? 'harness'}` : 'Create harness' %></h2>
+    <form method="post" action="<%= it.editId ? `/uhp/harnesses/${it.editId}/edit` : '/uhp/harnesses' %>" class="mt-4">
+      <label class="block">
+        <span class="text-sm font-medium">Name</span>
+        <input name="name" required value="<%= it.form?.name ?? '' %>" placeholder="Web dev" autofocus class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm">
+      </label>
+      <div class="mt-4 flex gap-3">
+        <label class="block flex-1">
+          <span class="text-sm font-medium">Base</span>
+          <select name="base"<%~ it.editId ? ' disabled' : '' %> class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-50 disabled:text-gray-500">
+            <option value="claude-code"<%~ it.form?.base === 'claude-code' ? ' selected' : '' %>>Claude Code</option>
+            <option value="codex"<%~ it.form?.base === 'codex' ? ' selected' : '' %>>Codex</option>
+          </select>
+        </label>
+        <label class="block flex-1">
+          <span class="text-sm font-medium">Runner group</span>
+          <input name="runnerGroup" required maxlength="64" value="<%= it.form?.runnerGroup ?? '' %>" placeholder="macs" class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm">
+        </label>
+      </div>
+      <label class="mt-4 block">
+        <span class="text-sm font-medium">Default model <span class="font-normal text-gray-500">(optional)</span></span>
+        <input name="defaultModel" value="<%= it.form?.defaultModel ?? '' %>" placeholder="the CLI's own default" class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 font-mono text-sm">
+      </label>
+      <label class="mt-4 block">
+        <span class="text-sm font-medium">System prompt <span class="font-normal text-gray-500">(optional)</span></span>
+        <textarea name="systemPrompt" rows="3" class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm"><%= it.form?.systemPrompt ?? '' %></textarea>
+      </label>
+      <label class="mt-4 block">
+        <span class="text-sm font-medium">Disabled tools <span class="font-normal text-gray-500">(optional, comma-separated)</span></span>
+        <input name="disabledTools" value="<%= it.form?.disabledTools ?? '' %>" placeholder="WebSearch, Bash" class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 font-mono text-sm">
+      </label>
+      <div class="mt-4 flex gap-3">
+        <label class="block flex-1">
+          <span class="text-sm font-medium">Max steps <span class="font-normal text-gray-500">(optional)</span></span>
+          <input name="maxStep" type="number" min="1" value="<%= it.form?.maxStep ?? '' %>" class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm">
+        </label>
+        <label class="block flex-1">
+          <span class="text-sm font-medium">Timeout, s <span class="font-normal text-gray-500">(optional)</span></span>
+          <input name="timeoutSeconds" type="number" min="1" value="<%= it.form?.timeoutSeconds ?? '' %>" class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm">
+        </label>
+      </div>
+      <label class="mt-4 block">
+        <span class="text-sm font-medium">MCP servers <span class="font-normal text-gray-500">(optional, JSON)</span></span>
+        <textarea name="mcpServers" rows="3" placeholder='[{ "name": "sandbox", "url": "http://localhost/sandboxes/&lt;workspace id&gt;/mcp" }]' class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 font-mono text-sm"><%= it.form?.mcpServers ?? '' %></textarea>
+      </label>
+      <label class="mt-4 block">
+        <span class="text-sm font-medium">Skills <span class="font-normal text-gray-500">(optional, JSON)</span></span>
+        <textarea name="skills" rows="3" placeholder='[{ "name": "release-notes", "files": [{ "path": "SKILL.md", "content": "…" }] }]' class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 font-mono text-sm"><%= it.form?.skills ?? '' %></textarea>
+      </label>
+      <% if (it.error) { %>
+      <p data-error class="mt-2 text-sm text-red-600"><%= it.error %></p>
+      <% } %>
+      <div class="mt-6 flex justify-end gap-2">
+        <button type="submit" formmethod="dialog" formnovalidate class="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium hover:bg-gray-50">Cancel</button>
+        <button type="submit" data-submit class="rounded-md bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-700"><%= it.editId ? 'Save' : 'Create' %></button>
+      </div>
+    </form>
+  </dialog>
+  <script>
+    {
+      const dialog = document.getElementById('harness-dialog')
+      const form = dialog.querySelector('form')
+      const fields = form.elements
+
+      const open = ({ title, action, submit, editing }) => {
+        dialog.querySelector('[data-title]').textContent = title
+        dialog.querySelector('[data-submit]').textContent = submit
+        dialog.querySelector('[data-error]')?.remove()
+        form.action = action
+        fields.base.disabled = editing
+        dialog.showModal()
+      }
+
+      document.querySelector('[data-create]').addEventListener('click', () => {
+        form.reset()
+        open({ title: 'Create harness', action: '/uhp/harnesses', submit: 'Create', editing: false })
+      })
+
+      // the edit dialog is filled with the harness as it is stored, its MCP servers and skills as JSON
+      document.addEventListener('click', async event => {
+        const button = event.target.closest('[data-edit]')
+        if (!button) return
+        const harness = await (await fetch(`/uhp/harnesses/${button.dataset.edit}`)).json()
+        form.reset()
+        fields.name.value = harness.name
+        fields.base.value = harness.base
+        fields.runnerGroup.value = harness.runnerGroup
+        fields.defaultModel.value = harness.defaultModel ?? ''
+        fields.systemPrompt.value = harness.systemPrompt
+        fields.disabledTools.value = harness.disabledTools.join(', ')
+        fields.maxStep.value = harness.maxStep ?? ''
+        fields.timeoutSeconds.value = harness.timeoutSeconds ?? ''
+        fields.mcpServers.value = harness.mcpServers.length ? JSON.stringify(harness.mcpServers, null, 2) : ''
+        fields.skills.value = harness.skills.length ? JSON.stringify(harness.skills, null, 2) : ''
+        open({ title: `Edit ${harness.name}`, action: `/uhp/harnesses/${harness.id}/edit`, submit: 'Save', editing: true })
+      })
+
+      <% if (it.form) { /* a refused create or edit comes back with the dialog open */ %>
+      dialog.showModal()
+      <% } %>
+    }
+  </script>
+
+  <div class="mt-6 overflow-x-auto rounded-lg border border-gray-200">
+    <table class="w-full text-left text-sm">
+      <thead class="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
+        <tr>
+          <th class="px-4 py-2.5 font-medium">Name</th>
+          <th class="px-4 py-2.5 font-medium">Base</th>
+          <th class="px-4 py-2.5 font-medium">Runner group</th>
+          <th class="px-4 py-2.5 font-medium">Default model</th>
+          <th class="px-4 py-2.5 font-medium">MCP servers</th>
+          <th class="px-4 py-2.5 font-medium">Skills</th>
+          <th class="px-4 py-2.5 font-medium">Disabled tools</th>
+          <th class="px-4 py-2.5 font-medium">Added by</th>
+          <th class="px-4 py-2.5 font-medium">Created</th>
+          <th class="px-4 py-2.5"></th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-gray-200">
+        <% if (!it.harnesses.length) { %>
+        <tr><td colspan="10" class="px-4 py-6 text-center text-gray-500"><%= it.pagination.total ? 'No harnesses on this page.' : 'No harnesses yet.' %></td></tr>
+        <% } %>
+        <% it.harnesses.forEach(harness => { %>
+        <tr>
+          <td class="px-4 py-2.5 font-medium"><%= harness.name %></td>
+          <td class="px-4 py-2.5 text-gray-600"><%= harness.base %></td>
+          <td class="px-4 py-2.5 text-gray-600"><%= harness.runnerGroup %></td>
+          <td class="px-4 py-2.5 font-mono text-gray-600"><%= harness.defaultModel %></td>
+          <td class="px-4 py-2.5 text-gray-600"><%= harness.mcpServers %></td>
+          <td class="px-4 py-2.5 text-gray-600"><%= harness.skills %></td>
+          <td class="px-4 py-2.5 text-gray-600"><%= harness.disabledTools %></td>
+          <td class="px-4 py-2.5 text-gray-600"><%= harness.createdBy %></td>
+          <td class="px-4 py-2.5 text-gray-600"><%= harness.createdAt %></td>
+          <td class="whitespace-nowrap px-4 py-2.5 text-right">
+            <button type="button" data-edit="<%= harness.id %>" class="mr-3 text-sm text-gray-600 hover:text-gray-900">Edit</button>
+            <form method="post" action="/uhp/harnesses/<%= harness.id %>/retire" onsubmit="return confirm('Retire this harness? It can no longer run tasks; its sessions and responses are kept.')" class="inline">
+              <button type="submit" class="text-sm text-red-600 hover:text-red-800">Retire</button>
+            </form>
+          </td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+
+  <% if (it.pagination.total) { %>
+  <nav class="mt-3 flex items-center justify-between text-sm text-gray-600" aria-label="Pagination">
+    <span><%= it.harnesses.length ? `${it.pagination.from}–${it.pagination.to} of ${it.pagination.total}` : `${it.pagination.total} in all` %></span>
+    <div class="flex gap-2">
+      <% if (it.pagination.prev) { %>
+      <a href="/uhp/harnesses?page=<%= it.pagination.prev %>" class="rounded-md border border-gray-300 px-3 py-1.5 hover:bg-gray-50">Previous</a>
+      <% } else { %>
+      <span class="rounded-md border border-gray-200 px-3 py-1.5 text-gray-300">Previous</span>
+      <% } %>
+      <% if (it.pagination.next) { %>
+      <a href="/uhp/harnesses?page=<%= it.pagination.next %>" class="rounded-md border border-gray-300 px-3 py-1.5 hover:bg-gray-50">Next</a>
+      <% } else { %>
+      <span class="rounded-md border border-gray-200 px-3 py-1.5 text-gray-300">Next</span>
+      <% } %>
+    </div>
+  </nav>
+  <% } %>
+</div>

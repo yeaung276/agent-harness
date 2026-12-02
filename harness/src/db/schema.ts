@@ -128,3 +128,43 @@ export const runners = pgTable(
   },
   table => [unique('runners_group_name_unique').on(table.group, table.name)]
 )
+
+export const uhpHarnesses = pgTable(
+  'uhp_harnesses',
+  {
+    id: text('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    base: text('base').notNull(),
+    runnerGroup: text('runner_group').notNull(),
+    defaultModel: text('default_model'),
+    systemPrompt: text('system_prompt').notNull().default(''),
+    // each header value and auth is encrypted with DATA_ENCRYPTION_KEY
+    mcpServers: jsonb('mcp_servers')
+      .$type<
+        {
+          name: string
+          url: string
+          transport?: 'http' | 'sse'
+          enabled?: boolean
+          headers?: Record<string, string>
+          auth?: string
+        }[]
+      >()
+      .notNull()
+      .default([]),
+    skills: jsonb('skills')
+      .$type<{ name: string; enabled?: boolean; files: { path: string; content?: string; content_b64?: string }[] }[]>()
+      .notNull()
+      .default([]),
+    disabledTools: jsonb('disabled_tools').$type<string[]>().notNull().default([]),
+    maxStep: integer('max_step'),
+    timeoutSeconds: integer('timeout_seconds'),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  table => [index('uhp_harnesses_user_created_idx').on(table.userId, table.createdAt)]
+)

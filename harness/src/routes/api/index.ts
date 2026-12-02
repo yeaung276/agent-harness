@@ -5,6 +5,7 @@ import { browser } from './browser.ts'
 import { files } from './files.ts'
 import { me } from './me.ts'
 import { sandbox } from './sandbox.ts'
+import { uhp } from './uhp/index.ts'
 import { workspaces } from './workspaces.ts'
 
 export const api: FastifyPluginAsyncTypebox = async app => {
@@ -15,4 +16,5 @@ export const api: FastifyPluginAsyncTypebox = async app => {
   await app.register(files)
   await app.register(sandbox)
   await app.register(browser)
+  await app.register(uhp)
 }
