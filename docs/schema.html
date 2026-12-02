@@ -139,6 +139,99 @@
           </table>
           <p><code>POST /workers/register</code> upserts the row by hostname on every worker boot. Rows are never deleted. The machines page lists every row; whether a worker is live comes from its <code>pods:&lt;hostname&gt;</code> key in Redis, not from this table, and routing never reads it.</p>
         </section>
+
+        <section class="doc-section" id="uhp">
+          <h2>UHP</h2>
+
+          <h3>runners</h3>
+          <table>
+            <thead>
+              <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>id</code></td><td><code>uuid</code></td><td>Primary key, <code>gen_random_uuid()</code>.</td></tr>
+              <tr><td><code>name</code></td><td><code>text</code></td><td>Unique. Given on the Runners page; a response's <code>metadata.runner</code>.</td></tr>
+              <tr><td><code>token_hash</code></td><td><code>text</code></td><td>Unique. SHA-256 of the <code>rnr_</code> token, hex. The token itself is never stored.</td></tr>
+              <tr><td><code>token_start</code></td><td><code>text</code></td><td>The first 8 characters, <code>rnr_</code> and 4 more.</td></tr>
+              <tr><td><code>hostname</code></td><td><code>text</code></td><td>The last <code>hello</code>'s. Null until the first.</td></tr>
+              <tr><td><code>slots</code></td><td><code>integer</code></td><td>The last <code>hello</code>'s. Null until the first.</td></tr>
+              <tr><td><code>bases</code></td><td><code>jsonb</code></td><td>The last <code>hello</code>'s or <code>status</code>'s <code>bases</code>: <code>base</code>, <code>version</code>, <code>ready</code>, <code>models</code>. <code>[]</code> until the first.</td></tr>
+              <tr><td><code>user_id</code></td><td><code>uuid</code></td><td>References <code>users.id</code>: who added it.</td></tr>
+              <tr><td><code>last_seen_at</code></td><td><code>timestamptz</code></td><td>Set at each <code>hello</code> and when the socket closes. Null until the first.</td></tr>
+              <tr><td><code>created_at</code></td><td><code>timestamptz</code></td><td><code>now()</code>.</td></tr>
+            </tbody>
+          </table>
+          <p>The Runners page lists every row; whether a runner is live comes from its <code>uhp:runner:&lt;id&gt;</code> key in Redis. Revoking deletes the row and closes its socket.</p>
+
+          <h3>uhp_harnesses</h3>
+          <table>
+            <thead>
+              <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>id</code></td><td><code>text</code></td><td>Primary key. <code>chrn_</code> + 32 hex characters.</td></tr>
+              <tr><td><code>user_id</code></td><td><code>uuid</code></td><td>References <code>users.id</code>. Deleted with that user.</td></tr>
+              <tr><td><code>name</code></td><td><code>text</code></td><td></td></tr>
+              <tr><td><code>base</code></td><td><code>text</code></td><td><code>claude-code</code> or <code>codex</code>. Never changes.</td></tr>
+              <tr><td><code>default_model</code></td><td><code>text</code></td><td>Null means the backend's default.</td></tr>
+              <tr><td><code>system_prompt</code></td><td><code>text</code></td><td><code>''</code> by default.</td></tr>
+              <tr><td><code>disabled_tools</code></td><td><code>jsonb</code></td><td>Sandbox tool names withheld from the agent. <code>[]</code> by default.</td></tr>
+              <tr><td><code>max_step</code></td><td><code>integer</code></td><td>Null means <code>UHP_DEFAULT_MAX_STEP</code>.</td></tr>
+              <tr><td><code>timeout_seconds</code></td><td><code>integer</code></td><td>Null means <code>UHP_DEFAULT_TIMEOUT_SECONDS</code>.</td></tr>
+              <tr><td><code>deleted_at</code></td><td><code>timestamptz</code></td><td>Set by <code>DELETE /v1/harnesses/{id}</code>; the harness then answers <code>404</code>.</td></tr>
+              <tr><td><code>created_at</code></td><td><code>timestamptz</code></td><td><code>now()</code>.</td></tr>
+              <tr><td><code>updated_at</code></td><td><code>timestamptz</code></td><td>Set by each <code>PUT</code>.</td></tr>
+            </tbody>
+          </table>
+
+          <h3>uhp_sessions</h3>
+          <table>
+            <thead>
+              <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>id</code></td><td><code>text</code></td><td>Primary key. <code>hsess_</code> + 32 hex characters.</td></tr>
+              <tr><td><code>user_id</code></td><td><code>uuid</code></td><td>References <code>users.id</code>. Deleted with that user.</td></tr>
+              <tr><td><code>harness_id</code></td><td><code>text</code></td><td>References <code>uhp_harnesses.id</code>.</td></tr>
+              <tr><td><code>workspace_id</code></td><td><code>uuid</code></td><td>References <code>workspaces.id</code>: the session's sandbox. Null once the workspace is deleted.</td></tr>
+              <tr><td><code>browser_id</code></td><td><code>uuid</code></td><td>References <code>browsers.id</code>. Null until the first browser tool call, and once the browser session is deleted.</td></tr>
+              <tr><td><code>runner_id</code></td><td><code>uuid</code></td><td>References <code>runners.id</code>: the runner holding the native CLI session. Null once that runner is deleted.</td></tr>
+              <tr><td><code>native_ref</code></td><td><code>text</code></td><td>The CLI's session id on that runner: Claude's session UUID or Codex's thread id. Null until the first turn reports it.</td></tr>
+              <tr><td><code>created_at</code></td><td><code>timestamptz</code></td><td><code>now()</code>.</td></tr>
+              <tr><td><code>updated_at</code></td><td><code>timestamptz</code></td><td>Set at each turn.</td></tr>
+            </tbody>
+          </table>
+
+          <h3>uhp_responses</h3>
+          <table>
+            <thead>
+              <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>id</code></td><td><code>text</code></td><td>Primary key. <code>resp_</code> + 32 hex characters.</td></tr>
+              <tr><td><code>user_id</code></td><td><code>uuid</code></td><td>References <code>users.id</code>. Deleted with that user.</td></tr>
+              <tr><td><code>session_id</code></td><td><code>text</code></td><td>References <code>uhp_sessions.id</code>. Deleted with the session.</td></tr>
+              <tr><td><code>previous_response_id</code></td><td><code>text</code></td><td>The response this one continues. Null for a session's first.</td></tr>
+              <tr><td><code>status</code></td><td><code>text</code></td><td><code>in_progress</code>, <code>completed</code>, <code>failed</code>, <code>incomplete</code> or <code>cancelled</code>.</td></tr>
+              <tr><td><code>model</code></td><td><code>text</code></td><td>The model that ran.</td></tr>
+              <tr><td><code>input</code></td><td><code>jsonb</code></td><td>The input items, as <code>GET /v1/responses/{id}/input_items</code> returns them.</td></tr>
+              <tr><td><code>instructions</code></td><td><code>text</code></td><td>The request's <code>instructions</code>. Null when it had none.</td></tr>
+              <tr><td><code>output</code></td><td><code>jsonb</code></td><td>The output items. <code>[]</code> until the terminal status.</td></tr>
+              <tr><td><code>error</code></td><td><code>jsonb</code></td><td>Null unless <code>status</code> is <code>failed</code>.</td></tr>
+              <tr><td><code>incomplete_details</code></td><td><code>jsonb</code></td><td>Null unless <code>status</code> is <code>incomplete</code>.</td></tr>
+              <tr><td><code>usage</code></td><td><code>jsonb</code></td><td>Null when the CLI reported none.</td></tr>
+              <tr><td><code>metadata</code></td><td><code>jsonb</code></td><td>The client's metadata and the server's fields.</td></tr>
+              <tr><td><code>max_step</code></td><td><code>integer</code></td><td>The turn's step budget.</td></tr>
+              <tr><td><code>timeout_seconds</code></td><td><code>integer</code></td><td>The turn's time budget.</td></tr>
+              <tr><td><code>runner_id</code></td><td><code>uuid</code></td><td>References <code>runners.id</code>: the runner the turn ran on. Null once that runner is deleted.</td></tr>
+              <tr><td><code>last_sequence</code></td><td><code>integer</code></td><td>The terminal event's <code>sequence_number</code>. Null while the turn runs.</td></tr>
+              <tr><td><code>deleted_at</code></td><td><code>timestamptz</code></td><td>Set by <code>DELETE /v1/responses/{id}</code>; the response then answers <code>404</code>.</td></tr>
+              <tr><td><code>created_at</code></td><td><code>timestamptz</code></td><td><code>now()</code>.</td></tr>
+              <tr><td><code>completed_at</code></td><td><code>timestamptz</code></td><td>Null until the terminal status.</td></tr>
+            </tbody>
+          </table>
+          <p>Indexed on (<code>session_id</code>, <code>created_at</code>), and on <code>status</code> where it is <code>in_progress</code>. A row is written when the task is accepted and again at its terminal status, with its whole <code>output</code>; in between, the output is in <a href="cache-keys.html#uhp"><code>uhp:events:&lt;respId&gt;</code></a>.</p>
+        </section>
       </div>
     </main>
   </div>

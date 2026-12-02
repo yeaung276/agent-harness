@@ -1509,6 +1509,326 @@
 </details>
 </div>
         </section>
+
+        <section class="doc-section" id="uhp">
+          <h2>UHP</h2>
+          <p><code>GET /v1/uhp</code> needs no token. Harnesses, sessions and responses belong to the token's user: another user's id answers <code>404</code>. A task may name any workspace and browser session the token reaches through <code>/api/v1</code>.</p>
+
+          <h3>Ids</h3>
+          <table>
+            <thead>
+              <tr><th>Object</th><th>Form</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Harness</td><td><code>chrn_</code> + 32 hex characters</td></tr>
+              <tr><td>Response</td><td><code>resp_</code> + 32 hex characters; also the turn's <code>turn_id</code> on the runner socket</td></tr>
+              <tr><td>Session</td><td><code>hsess_</code> + 32 hex characters</td></tr>
+              <tr><td>Output item</td><td><code>msg_</code>, <code>rs_</code>, <code>fc_</code>, <code>fco_</code> + 24 hex characters</td></tr>
+            </tbody>
+          </table>
+
+<div class="routes">
+<details class="route">
+  <summary><span class="method get">GET</span><code class="route-path">/v1/uhp</code><span class="route-summary">Discovery, no token</span></summary>
+  <div class="route-body">
+<p>The document in <a href="uhp-server.html#discovery">Version and capabilities</a>.</p>
+  </div>
+</details>
+
+<details class="route">
+  <summary><span class="method get">GET</span><code class="route-path">/v1/harnesses</code><span class="route-summary">The caller's harnesses, oldest first</span></summary>
+  <div class="route-body">
+<p>A caller with no harnesses gets two made on this call: <code>Claude Code</code> on <code>claude-code</code> and <code>Codex</code> on <code>codex</code>.</p>
+<h4>Response 200</h4>
+<pre class="schema"><code>{
+  "harnesses": [
+    {
+      "id": "chrn_0c6f2a9e4b1d4e7f8a3b5c6d7e8f9a0b",
+      "object": "harness",
+      "name": "Web dev",
+      "base": "claude-code",
+      "baseLabel": "Claude Code",
+      "defaultModel": "claude-sonnet-5-5",
+      "systemPrompt": "Use bun. Run the tests before you finish.",
+      "mcpServers": [],
+      "skills": [],
+      "plugins": [],
+      "disabledTools": ["delete_file"],
+      "maxStep": 200,
+      "timeoutSeconds": 3600,
+      "createdAt": 1796200000000
+    }
+  ]
+}</code></pre>
+  </div>
+</details>
+
+<details class="route">
+  <summary><span class="method post">POST</span><code class="route-path">/v1/harnesses</code><span class="route-summary">Create a harness</span></summary>
+  <div class="route-body">
+<p><code>defaultModel</code> also reads as <code>default_model</code>. <code>id</code>, <code>object</code>, <code>baseLabel</code> and <code>createdAt</code> are accepted and ignored.</p>
+<h4>Request body</h4>
+<pre class="schema"><code>{
+  "name": "Web dev",
+  "base": "claude-code",
+  "defaultModel": "claude-sonnet-5-5",
+  "systemPrompt": "Use bun. Run the tests before you finish.",
+  "disabledTools": ["delete_file"],
+  "maxStep": 200,
+  "timeoutSeconds": 3600
+}</code></pre>
+<h4>Response 200</h4>
+<p>The harness object.</p>
+<h4>Errors</h4>
+<table class="compact">
+  <tbody>
+    <tr><td><code>422 unsupported_base</code></td><td><code>base</code> is not <code>claude-code</code> or <code>codex</code></td></tr>
+    <tr><td><code>422 model_not_available</code></td><td>No runner has ever offered <code>defaultModel</code> for the base</td></tr>
+    <tr><td><code>422 invalid_input</code></td><td>A field the harness object doesn't have; a non-empty <code>mcpServers</code>, <code>skills</code> or <code>plugins</code>; a <code>disabledTools</code> name that is no sandbox tool. <code>param</code> names the field.</td></tr>
+  </tbody>
+</table>
+  </div>
+</details>
+
+<details class="route">
+  <summary><span class="method get">GET</span><code class="route-path">/v1/harnesses/{id}</code><span class="route-summary">One harness</span></summary>
+  <div class="route-body">
+<h4>Response 200</h4>
+<p>The harness object. <code>404 harness_not_found</code> otherwise.</p>
+  </div>
+</details>
+
+<details class="route">
+  <summary><span class="method put">PUT</span><code class="route-path">/v1/harnesses/{id}</code><span class="route-summary">Replace a harness's configuration</span></summary>
+  <div class="route-body">
+<p>Takes the create body. <code>base</code> must equal the harness's base. Running turns keep the configuration they started with.</p>
+<h4>Response 200</h4>
+<p>The harness object. Errors as for create, and <code>404 harness_not_found</code>.</p>
+  </div>
+</details>
+
+<details class="route">
+  <summary><span class="method delete">DELETE</span><code class="route-path">/v1/harnesses/{id}</code><span class="route-summary">Retire a harness</span></summary>
+  <div class="route-body">
+<p>Sets <code>deleted_at</code>. The harness then answers <code>404</code>; its sessions and responses stay readable, and a task continuing one of its sessions answers <code>404 harness_not_found</code>.</p>
+<h4>Response 200</h4>
+<pre class="schema"><code>{ "id": "chrn_…", "object": "harness", "deleted": true, "sessions": "kept" }</code></pre>
+  </div>
+</details>
+
+<details class="route">
+  <summary><span class="method get">GET</span><code class="route-path">/v1/models</code><span class="route-summary">Models per backend</span></summary>
+  <div class="route-body">
+<p>The models are those every registered runner offered in its last <code>hello</code>; <code>available</code> is <code>true</code> when a live runner offers the model with its base ready. The backend of <code>claude-code</code> is <code>claude</code>, of <code>codex</code> is <code>openai</code>. <code>default</code> is the default most live runners name.</p>
+<h4>Response 200</h4>
+<pre class="schema"><code>{
+  "backends": {
+    "claude": {
+      "default": "claude-sonnet-5-5",
+      "models": [
+        { "id": "claude-sonnet-5-5", "label": "claude-sonnet-5-5", "backend": "claude", "available": true, "default": true },
+        { "id": "claude-opus-5-5", "label": "claude-opus-5-5", "backend": "claude", "available": false, "default": false }
+      ]
+    },
+    "openai": { "default": "&lt;codex model id&gt;", "models": [ … ] }
+  }
+}</code></pre>
+  </div>
+</details>
+
+<details class="route">
+  <summary><span class="method get">GET</span><code class="route-path">/v1/harnesses/{id}/models</code><span class="route-summary">Models of one harness's base</span></summary>
+  <div class="route-body">
+<p><code>default</code> is the harness's <code>defaultModel</code>, or its backend's default. <code>fallback</code> repeats <code>default</code>.</p>
+<h4>Response 200</h4>
+<pre class="schema"><code>{
+  "harness_id": "chrn_…",
+  "backend": "claude",
+  "default": "claude-sonnet-5-5",
+  "fallback": "claude-sonnet-5-5",
+  "models": [ { "id": "claude-sonnet-5-5", "available": true, "default": true } ]
+}</code></pre>
+  </div>
+</details>
+
+<details class="route">
+  <summary><span class="method post">POST</span><code class="route-path">/v1/responses</code><span class="route-summary">Run a task</span></summary>
+  <div class="route-body">
+<h4>Headers</h4>
+<p><code>Idempotency-Key</code> (optional, ≤ 255 characters): a key seen for this user in the last 24 h returns that first task's result and starts nothing. While the first task runs, a non-streaming repeat waits for it and a streaming repeat streams it from <code>sequence_number</code> 0.</p>
+<h4>Request body</h4>
+<pre class="schema"><code>{
+  "input": "Add a /health route that answers {\"ok\":true}, start the app on port 3000 and check it in the browser.",
+  "model": "claude-sonnet-5-5",
+  "metadata": {
+    "harness_id": "chrn_0c6f2a9e4b1d4e7f8a3b5c6d7e8f9a0b",
+    "sandbox_id": "7b1e4c2a-5d6f-4a8b-9c0d-1e2f3a4b5c6d"
+  },
+  "stream": true
+}</code></pre>
+<table class="compact">
+  <thead><tr><th>Field</th><th>Here</th></tr></thead>
+  <tbody>
+    <tr><td><code>input</code></td><td>A string, or messages whose content is a string or <code>input_text</code> parts. The last <code>user</code> message is the prompt; <code>system</code> and <code>developer</code> messages join the instructions; earlier <code>user</code> and <code>assistant</code> messages are not given to the agent. <code>input_file</code>, <code>input_image</code>, <code>input_response</code> and <code>resume</code> items answer <code>400 invalid_input</code>.</td></tr>
+    <tr><td><code>model</code></td><td>Passed to the CLI. Absent: the harness's <code>defaultModel</code>, or its backend's default.</td></tr>
+    <tr><td><code>metadata.harness_id</code></td><td>Absent: the caller's oldest harness.</td></tr>
+    <tr><td><code>metadata.sandbox_id</code></td><td>The workspace of a new session. On a continuation it may be absent or the session's own.</td></tr>
+    <tr><td><code>metadata.browser_id</code></td><td>An alive browser session of the task's workspace, used from this turn on.</td></tr>
+    <tr><td><code>previous_response_id</code></td><td>Continues that response's session.</td></tr>
+    <tr><td><code>instructions</code></td><td>Added to this turn's instructions.</td></tr>
+    <tr><td><code>max_step</code>, <code>timeout_seconds</code></td><td>This turn's budgets; absent, the harness's, then <code>UHP_DEFAULT_MAX_STEP</code> and <code>UHP_DEFAULT_TIMEOUT_SECONDS</code>.</td></tr>
+    <tr><td><code>stream</code></td><td><code>true</code>: Server-Sent Events. Otherwise one JSON response when the task is terminal.</td></tr>
+    <tr><td><code>background</code></td><td><code>true</code>: the response with <code>status: "in_progress"</code> as soon as the turn is sent to its runner.</td></tr>
+    <tr><td><code>tools</code>, <code>include</code>, <code>max_output_tokens</code>, <code>branch</code>, <code>store: false</code></td><td>Accepted, not acted on, and named in <code>metadata.ignored_fields</code> when the request carries them. Every response is stored.</td></tr>
+  </tbody>
+</table>
+<h4>Response 200</h4>
+<pre class="schema"><code>{
+  "id": "resp_9f3a1c2b4d5e6f708192a3b4c5d6e7f8",
+  "object": "response",
+  "created_at": 1796200000,
+  "status": "completed",
+  "error": null,
+  "incomplete_details": null,
+  "previous_response_id": null,
+  "model": "claude-sonnet-5-5",
+  "output": [
+    { "id": "fc_…", "type": "function_call", "call_id": "toolu_01…", "name": "edit_file",
+      "arguments": "{\"path\":\"src/app.ts\",\"search\":\"…\",\"replace\":\"…\"}", "status": "completed" },
+    { "id": "fco_…", "type": "function_call_output", "call_id": "toolu_01…", "output": "edited src/app.ts", "status": "completed" },
+    { "id": "msg_…", "type": "message", "role": "assistant", "status": "completed",
+      "content": [ { "type": "output_text", "text": "Added /health. The app answers {\"ok\":true} on port 3000.", "annotations": [] } ] }
+  ],
+  "store": true,
+  "usage": { "input_tokens": 18230, "output_tokens": 912, "total_tokens": 19142 },
+  "metadata": {
+    "harness_id": "chrn_0c6f2a9e4b1d4e7f8a3b5c6d7e8f9a0b",
+    "session_id": "hsess_41d07a2c9e8b4f6a8d1c3e5f7a9b0c2d",
+    "sandbox_id": "7b1e4c2a-5d6f-4a8b-9c0d-1e2f3a4b5c6d",
+    "browser_id": "c3d4e5f6-0718-4293-a4b5-c6d7e8f90a1b",
+    "runner": "build-mac-1"
+  }
+}</code></pre>
+<p>Client <code>metadata</code> keys come back as sent. The server adds <code>harness_id</code>, <code>session_id</code>, <code>sandbox_id</code>, <code>runner</code> (the runner's name), <code>browser_id</code> once the session has one, and <code>ignored_fields</code> when not empty. <code>usage</code> is <code>null</code> when the CLI reported none.</p>
+<h4>Errors</h4>
+<table class="compact">
+  <tbody>
+    <tr><td><code>400 invalid_input</code></td><td>No user text; an item type this server doesn't take</td></tr>
+    <tr><td><code>404 harness_not_found</code></td><td>The harness, or the harness of the continued session, is not the caller's or is deleted</td></tr>
+    <tr><td><code>404 response_not_found</code></td><td><code>previous_response_id</code> names no response of the caller</td></tr>
+    <tr><td><code>404 ch_sandbox_not_found</code></td><td>No workspace has <code>sandbox_id</code>, or the session's workspace is deleted</td></tr>
+    <tr><td><code>404 ch_browser_not_found</code></td><td><code>browser_id</code> names no alive browser session of the task's workspace</td></tr>
+    <tr><td><code>409 harness_mismatch</code></td><td><code>harness_id</code> differs from the continued session's</td></tr>
+    <tr><td><code>409 ch_sandbox_mismatch</code></td><td><code>sandbox_id</code> differs from the continued session's</td></tr>
+    <tr><td><code>409 session_busy</code></td><td>A turn of the session is <code>in_progress</code></td></tr>
+    <tr><td><code>422 model_unavailable</code></td><td>No live runner offers the model for the base</td></tr>
+    <tr><td><code>503 harness_unavailable</code></td><td>No runner can take the turn now</td></tr>
+  </tbody>
+</table>
+  </div>
+</details>
+
+<details class="route">
+  <summary><span class="method get">GET</span><code class="route-path">/v1/responses/{id}</code><span class="route-summary">Read a task back, or follow it</span></summary>
+  <div class="route-body">
+<p>Returns the response object. With <code>?stream=true</code> it streams the task's events instead, from <code>starting_after=&lt;sequence_number&gt;</code> or the SSE <code>Last-Event-ID</code> header, and from 0 without either.</p>
+<h4>Errors</h4>
+<p><code>404 response_not_found</code>.</p>
+  </div>
+</details>
+
+<details class="route">
+  <summary><span class="method get">GET</span><code class="route-path">/v1/responses/{id}/input_items</code><span class="route-summary">The input the task was created with</span></summary>
+  <div class="route-body">
+<h4>Response 200</h4>
+<pre class="schema"><code>{
+  "object": "list",
+  "data": [ { "type": "message", "role": "user", "content": [ { "type": "input_text", "text": "Add a /health route …" } ] } ]
+}</code></pre>
+  </div>
+</details>
+
+<details class="route">
+  <summary><span class="method post">POST</span><code class="route-path">/v1/responses/{id}/cancel</code><span class="route-summary">Stop a task</span></summary>
+  <div class="route-body">
+<p>Sends <code>turn.cancel</code> with <code>reason: "cancelled"</code> and answers within 1 s with the response: terminal when the runner confirmed in that time, <code>in_progress</code> otherwise. A terminal response is returned unchanged.</p>
+<h4>Errors</h4>
+<p><code>404 response_not_found</code>.</p>
+  </div>
+</details>
+
+<details class="route">
+  <summary><span class="method delete">DELETE</span><code class="route-path">/v1/responses/{id}</code><span class="route-summary">Delete a stored response</span></summary>
+  <div class="route-body">
+<p>Sets <code>deleted_at</code>; the response then answers <code>404</code>. A running turn keeps running.</p>
+<h4>Response 200</h4>
+<pre class="schema"><code>{ "id": "resp_…", "object": "response", "deleted": true }</code></pre>
+  </div>
+</details>
+
+<details class="route">
+  <summary><span class="method post">POST</span><code class="route-path">/v1/sessions/{id}/cancel</code><span class="route-summary">Stop whatever runs in a session</span></summary>
+  <div class="route-body">
+<p>Cancels the session's <code>in_progress</code> response, as <code>POST /v1/responses/{id}/cancel</code>.</p>
+<h4>Response 200</h4>
+<pre class="schema"><code>{ "id": "hsess_…", "status": "cancelled" }</code></pre>
+<p><code>status</code> is <code>idle</code> when nothing was running. <code>404 session_not_found</code> otherwise.</p>
+  </div>
+</details>
+</div>
+
+          <h3 id="uhp-streaming">Streaming</h3>
+          <p>A streaming response is <code>text/event-stream</code> with <code>Cache-Control: no-cache</code> and <code>X-Accel-Buffering: no</code>. Each event is one <code>data:</code> line of JSON with <code>id: &lt;sequence_number&gt;</code>; <code>sequence_number</code> starts at 0 and rises by 1. A <code>: keep-alive</code> comment goes out after 15 s without an event. A closed connection doesn't stop the task.</p>
+          <p><code>GET /v1/responses/{id}?stream=true</code> replays a task's events until <code>UHP_EVENTS_TTL_SECONDS</code> after its terminal event. After that it sends the terminal event alone, with the response's <code>last_sequence</code>.</p>
+          <table>
+            <thead>
+              <tr><th>Event</th><th>When</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>response.created</code></td><td>First; the task is accepted</td></tr>
+              <tr><td><code>response.in_progress</code></td><td>Second; the task runs</td></tr>
+              <tr><td><code>response.output_item.added</code></td><td>An output item starts</td></tr>
+              <tr><td><code>response.output_item.done</code></td><td>The item is complete</td></tr>
+              <tr><td><code>response.content_part.added</code></td><td>An assistant message's text starts</td></tr>
+              <tr><td><code>response.output_text.delta</code></td><td>The next piece of that text</td></tr>
+              <tr><td><code>response.output_text.done</code></td><td>The whole text</td></tr>
+              <tr><td><code>response.content_part.done</code></td><td>The text part is complete</td></tr>
+              <tr><td><code>response.reasoning_summary_part.added</code></td><td>Reasoning starts</td></tr>
+              <tr><td><code>response.reasoning_summary_text.delta</code></td><td>The next piece of reasoning</td></tr>
+              <tr><td><code>response.reasoning_summary_part.done</code></td><td>The reasoning is complete</td></tr>
+              <tr><td><code>response.function_call_arguments.delta</code></td><td>The next piece of a tool call's arguments</td></tr>
+              <tr><td><code>response.function_call_arguments.done</code></td><td>The whole arguments</td></tr>
+              <tr><td><code>response.completed</code></td><td>Last; the task finished, with the whole response</td></tr>
+              <tr><td><code>response.incomplete</code></td><td>Last; a budget stopped it, with the whole response</td></tr>
+              <tr><td><code>response.failed</code></td><td>Last; it failed or was cancelled (<code>status</code> says which), with the whole response</td></tr>
+            </tbody>
+          </table>
+          <p>Each item carries its id and <code>output_index</code>. The non-streaming answer is the <code>response</code> of the same terminal event.</p>
+
+          <h3 id="uhp-errors">Errors</h3>
+<pre class="schema"><code>{
+  "error": {
+    "type": "invalid_request_error",
+    "code": "ch_sandbox_not_found",
+    "message": "No sandbox with id '7b1e4c2a-…'.",
+    "param": "metadata.sandbox_id",
+    "detail": null
+  }
+}</code></pre>
+          <p>Each route's own errors are listed with it. An unexpected failure answers <code>500</code> with <code>type: "server_error"</code> and no internals in <code>message</code>.</p>
+          <table>
+            <thead>
+              <tr><th>Code</th><th>HTTP</th><th>When</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>unsupported_protocol_version</code></td><td>400</td><td><code>UHP-Version</code> is not <code>2026-10-19</code></td></tr>
+              <tr><td><code>invalid_input</code></td><td>400</td><td>A body that doesn't parse, or a field of the wrong type</td></tr>
+              <tr><td><code>missing_credential</code>, <code>invalid_credential</code></td><td>401</td><td>A <a href="#authentication">refused call</a>, with <code>type: "authentication_error"</code></td></tr>
+              <tr><td><code>harness_error</code>, <code>provider_error</code></td><td>in a failed response</td><td>The CLI failed, or its model provider did</td></tr>
+              <tr><td><code>ch_runner_lost</code></td><td>in a failed response</td><td>The runner didn't take the turn, or was gone past <code>UHP_RUNNER_GRACE_MS</code></td></tr>
+            </tbody>
+          </table>
+        </section>
       </div>
     </main>
   </div>
