@@ -2,22 +2,27 @@ import { afterAll, describe, expect, mock, test } from 'bun:test'
 import { hostname } from 'node:os'
 
 import { eq } from 'drizzle-orm'
-import type { WebSocket } from 'ws'
 
 import { loadConfig } from '../../../src/config.ts'
 import { runners, users } from '../../../src/db/schema.ts'
 import { HttpError } from '../../../src/services/http-error.ts'
-import { createRunnerRegistry } from '../../../src/services/runners/index.ts'
+import { createUHPRunnerRegistry } from '../../../src/services/uhp-runners/index.ts'
+import type { RunnerChannel } from '../../../src/services/uhp-runners/channels.ts'
 import { buildTestApp } from '../../test-app.ts'
 
 // a socket that records what the registry does to it
 const fakeSocket = () => ({ close: mock(), terminate: mock(), ping: mock() })
 
-const connectionOf = (socket: ReturnType<typeof fakeSocket>) => ({
-  socket: socket as unknown as WebSocket & ReturnType<typeof fakeSocket>,
-  connectionId: crypto.randomUUID(),
-  lastPongAt: Date.now(),
-})
+const connectionOf = (socket: ReturnType<typeof fakeSocket>) => {
+  const connId = crypto.randomUUID()
+  const lastPongAt = Date.now()
+  return {
+    ...socket,
+    connId: () => connId,
+    lastPongAt: () => lastPongAt,
+    slots: () => 2,
+  } as unknown as RunnerChannel & ReturnType<typeof fakeSocket>
+}
 
 const app = await buildTestApp(
   loadConfig({
@@ -31,7 +36,7 @@ const app = await buildTestApp(
 await app.ready()
 const registry = app.runnerRegistry
 // the same runners, seen from another server pod
-const otherPod = createRunnerRegistry({ db: app.db, redis: app.redis, pod: 'server-other' })
+const otherPod = createUHPRunnerRegistry({ db: app.db, redis: app.redis, pod: 'server-other' })
 
 const [user] = await app.db
   .insert(users)
@@ -40,6 +45,7 @@ const [user] = await app.db
 const userId = user!.id
 
 afterAll(async () => {
+  otherPod.closeAll()
   await app.close()
 })
 
@@ -136,7 +142,9 @@ describe('uhp:runner presence', () => {
     await registry.connect(id, connection)
     expect(await app.redis.hgetall(`uhp:runner:${id}`)).toEqual({
       pod: hostname(),
-      connectionId: connection.connectionId,
+      connectionId: connection.connId(),
+      slots: '2',
+      running: '0',
     })
     expect(await app.redis.pttl(`uhp:runner:${id}`)).toBeGreaterThan(29_000)
     expect(await registry.live([id])).toEqual(new Set([id]))
@@ -154,11 +162,13 @@ describe('uhp:runner presence', () => {
     await otherPod.connect(id, newer)
     await registry.sweepConnections()
 
-    expect(older.socket.close).toHaveBeenCalledWith(4409, 'replaced by a newer connection')
+    expect(older.close).toHaveBeenCalledWith(4409, 'replaced by a newer connection')
     await registry.disconnect(id, older)
     expect(await app.redis.hgetall(`uhp:runner:${id}`)).toEqual({
       pod: 'server-other',
-      connectionId: newer.connectionId,
+      connectionId: newer.connId(),
+      slots: '2',
+      running: '0',
     })
     await otherPod.disconnect(id, newer)
   })
@@ -171,8 +181,8 @@ describe('uhp:runner presence', () => {
     await app.redis.del(`uhp:runner:${id}`)
     await registry.sweepConnections()
 
-    expect(await app.redis.hget(`uhp:runner:${id}`, 'connectionId')).toBe(connection.connectionId)
-    expect(connection.socket.ping).toHaveBeenCalled()
+    expect(await app.redis.hget(`uhp:runner:${id}`, 'connectionId')).toBe(connection.connId())
+    expect(connection.ping).toHaveBeenCalled()
     await registry.disconnect(id, connection)
   })
 })

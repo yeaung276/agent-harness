@@ -3,6 +3,7 @@ import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 import packageJson from '../../../../package.json' with { type: 'json' }
 import { HttpError, UhpError } from '../../../services/http-error.ts'
 import { uhpHarnesses } from './uhp-harnesses.ts'
+import { uhpResponses } from './uhp-responses.ts'
 
 const VERSION = '2026-10-19'
 
@@ -88,4 +89,5 @@ export const uhp: FastifyPluginAsyncTypebox = async app => {
 
   app.get('/uhp', async () => DISCOVERY)
   await app.register(uhpHarnesses)
+  await app.register(uhpResponses)
 }

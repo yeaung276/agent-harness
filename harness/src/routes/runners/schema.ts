@@ -1,5 +1,7 @@
 import { Type } from 'typebox'
 
+import { TurnFrame } from '../../services/uhp-responses/utils/frames.recorder.ts'
+
 const Base = Type.Object({
   base: Type.String({ minLength: 1 }),
   version: Type.Union([Type.String(), Type.Null()]),
@@ -23,4 +25,4 @@ const Status = Type.Object({
   bases: Type.Array(Base),
 })
 
-export const RunnerFrame = Type.Union([Hello, Status])
+export const RunnerFrame = Type.Union([Hello, Status, TurnFrame])

@@ -5,7 +5,6 @@ import { createBrowserActivityService, createSandboxActivityService } from '../s
 import { createBrowserService } from '../services/browser/index.ts'
 import { createPlacementService } from '../services/placement/index.ts'
 import { createTokenService } from '../services/tokens/index.ts'
-import { createUhpHarnessService } from '../services/uhp-harnesses/index.ts'
 import { createWorkspaceService } from '../services/workspaces/index.ts'
 
 const createServices = (app: FastifyInstance) => ({
@@ -20,11 +19,6 @@ const createServices = (app: FastifyInstance) => ({
     minFreeMemoryMb: app.config.PLACEMENT_MIN_FREE_MEMORY_MB,
   }),
   tokens: createTokenService({ db: app.db }),
-  uhpHarnesses: createUhpHarnessService({
-    db: app.db,
-    redis: app.redis,
-    dataEncryptionKey: app.config.DATA_ENCRYPTION_KEY,
-  }),
   workspaces: createWorkspaceService({
     db: app.db,
     dir: app.config.WORKSPACES_DIR,

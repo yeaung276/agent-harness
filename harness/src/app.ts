@@ -14,6 +14,7 @@ import { redis } from './plugins/redis.ts'
 import { runnerRegistry } from './plugins/runner-registry.ts'
 import { sandbox } from './plugins/sandbox.ts'
 import { services } from './plugins/services.ts'
+import { uhp } from './plugins/uhp.ts'
 import { workerRegistry } from './plugins/worker-registry.ts'
 import { api } from './routes/api/index.ts'
 import { mcp } from './routes/mcp/index.ts'
@@ -87,9 +88,10 @@ const buildServer = async (config: Config) => {
   await app.register(services)
 
   await app.register(workerRegistry)
+  await app.register(runnerRegistry)
   await app.register(proxy)
   await app.register(multipart)
-  await app.register(runnerRegistry)
+  await app.register(uhp)
 
   await app.register(api, { prefix: '/api/v1' })
   await app.register(mcp, { prefix: '/mcp' })

@@ -18,6 +18,8 @@
     "test:container": "docker build -f test/container/Dockerfile -t container-test .. && docker run --rm --privileged --cgroupns=private -v \"$PWD/src:/usr/src/app/harness/src:ro\" -v \"$PWD/test:/usr/src/app/harness/test:ro\" -v \"$PWD/drizzle:/usr/src/app/harness/drizzle:ro\" -v \"$PWD/../docs:/usr/src/app/docs:ro\" container-test"
   },
   "dependencies": {
+    "@esfx/async-queue": "^1.0.0",
+    "@esfx/canceltoken": "^1.0.0",
     "@fastify/cookie": "^11.1.3",
     "@fastify/formbody": "^9.0.1",
     "@fastify/multipart": "^10.1.4",

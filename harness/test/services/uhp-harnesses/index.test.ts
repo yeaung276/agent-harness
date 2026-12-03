@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm'
 
 import { loadConfig } from '../../../src/config.ts'
 import { uhpHarnesses, users } from '../../../src/db/schema.ts'
-import type { RunnerBase } from '../../../src/services/runners/index.ts'
+import type { RunnerBase } from '../../../src/services/uhp-runners/index.ts'
 import { decrypt } from '../../../src/services/workspaces/crypto.ts'
 import { buildTestApp } from '../../test-app.ts'
 
@@ -19,7 +19,7 @@ const app = await buildTestApp(
     DATA_ENCRYPTION_KEY: KEY,
   })
 )
-const harnesses = app.services.uhpHarnesses
+const harnesses = app.uhp.harnesses
 
 const [user] = await app.db
   .insert(users)

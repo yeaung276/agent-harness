@@ -42,7 +42,14 @@ const serve = (closeCodes: number[]) => {
   return { url: `http://127.0.0.1:${server.port}`, connections }
 }
 
-const options = (url: string) => ({ server: url, token: TOKEN, slots: 2, bases: [], models: {} })
+const options = (url: string) => ({
+  server: url,
+  token: TOKEN,
+  slots: 2,
+  bases: [],
+  models: {},
+  home: '/tmp/code-harness-runner-test',
+})
 
 describe('run', () => {
   test('connects with the token and uhp-runner.1, and says hello', async () => {

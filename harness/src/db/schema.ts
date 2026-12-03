@@ -1,4 +1,5 @@
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 
 import type { SessionState } from '../services/chromium/session.ts'
 
@@ -167,4 +168,57 @@ export const uhpHarnesses = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   table => [index('uhp_harnesses_user_created_idx').on(table.userId, table.createdAt)]
+)
+
+export const uhpSessions = pgTable('uhp_sessions', {
+  id: text('id').primaryKey(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  harnessId: text('harness_id')
+    .notNull()
+    .references(() => uhpHarnesses.id),
+  runnerId: uuid('runner_id').references(() => runners.id, { onDelete: 'set null' }),
+  nativeRef: text('native_ref'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const uhpResponses = pgTable(
+  'uhp_responses',
+  {
+    id: text('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    sessionId: text('session_id')
+      .notNull()
+      .references(() => uhpSessions.id, { onDelete: 'cascade' }),
+    previousResponseId: text('previous_response_id'),
+    status: text('status').$type<'in_progress' | 'completed' | 'failed' | 'incomplete' | 'cancelled'>().notNull(),
+    model: text('model').notNull(),
+    input: jsonb('input').$type<Record<string, unknown>[]>().notNull(),
+    instructions: text('instructions'),
+    output: jsonb('output').$type<Record<string, unknown>[]>().notNull().default([]),
+    error: jsonb('error').$type<{
+      type: string
+      code: string
+      message: string
+      param?: string | null
+      detail?: Record<string, unknown> | null
+    }>(),
+    incompleteDetails: jsonb('incomplete_details').$type<{ reason: string }>(),
+    usage: jsonb('usage').$type<{ input_tokens: number; output_tokens: number; total_tokens: number }>(),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+    runnerId: uuid('runner_id').references(() => runners.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+  },
+  table => [
+    index('uhp_responses_session_created_idx').on(table.sessionId, table.createdAt),
+    // one in_progress response a session
+    uniqueIndex('uhp_responses_running_session_idx')
+      .on(table.sessionId)
+      .where(sql`${table.status} = 'in_progress'`),
+  ]
 )

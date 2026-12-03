@@ -5,7 +5,7 @@ import { runners, uhpHarnesses, users, workspaces } from '../../db/schema.ts'
 import type { Db } from '../../db/type.ts'
 import { logger } from '../../logger.ts'
 import { UhpError } from '../http-error.ts'
-import { presenceKey } from '../runners/utils/runners.utils.ts'
+import { presenceKey } from '../uhp-runners/utils/runners.utils.ts'
 import { decrypt, encrypt } from '../workspaces/crypto.ts'
 import { invalid, newHarnessId, notFound } from './utils/uhp-harnesses.utils.ts'
 

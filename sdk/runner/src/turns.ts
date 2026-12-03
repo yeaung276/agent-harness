@@ -1,0 +1,82 @@
+import { mkdir, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+
+import { claudeArgs, createClaudeNormaliser } from './claude.ts'
+import type { TurnEnd, TurnStart } from './frames.ts'
+
+const STDERR_LINES = 20
+
+type Send = (frame: Record<string, unknown>) => void
+
+// the JSON lines a stream carries; a line that is not JSON is left out
+async function* jsonLines(stream: ReadableStream<Uint8Array>) {
+  const decoder = new TextDecoder()
+  let rest = ''
+  for await (const chunk of stream) {
+    const lines = (rest + decoder.decode(chunk, { stream: true })).split('\n')
+    rest = lines.pop() ?? ''
+    for (const line of lines) {
+      try {
+        yield JSON.parse(line) as Record<string, unknown>
+      } catch {}
+    }
+  }
+  try {
+    if (rest.trim()) yield JSON.parse(rest) as Record<string, unknown>
+  } catch {}
+}
+
+// runs one CLI per turn in the session's scratch directory, and sends its events and its end
+export const createTurns = ({ home, send }: { home: string; send: Send }) => {
+  const running = new Map<string, Bun.Subprocess>()
+
+  return {
+    // runs the turn's CLI and sends turn.accepted, its events and turn.ended; a turn that can't start ends failed
+    start: async (turn: TurnStart) => {
+      const ended = (seq: number, end: TurnEnd) => send({ type: 'turn.ended', turn_id: turn.turn_id, seq, ...end })
+      const failed = (message: string): TurnEnd => ({ outcome: 'failed', error: { code: 'harness_error', message } })
+
+      const turnDir = join(home, 'turns', turn.turn_id)
+      let proc: Bun.Subprocess<Bun.BunFile, 'pipe', 'pipe'>
+      try {
+        if (turn.base !== 'claude-code') throw new Error(`This runner does not run ${turn.base} yet.`)
+        const sessionDir = join(home, 'sessions', turn.session_id)
+        await mkdir(sessionDir, { recursive: true })
+        await mkdir(turnDir, { recursive: true })
+        const promptPath = join(turnDir, 'prompt.txt')
+        await Bun.write(promptPath, turn.input)
+        proc = Bun.spawn(['claude', ...claudeArgs(turn, crypto.randomUUID())], {
+          cwd: sessionDir,
+          stdin: Bun.file(promptPath),
+          stdout: 'pipe',
+          stderr: 'pipe',
+        })
+      } catch (err) {
+        return ended(0, failed(err instanceof Error ? err.message : String(err)))
+      }
+      running.set(turn.turn_id, proc)
+      send({ type: 'turn.accepted', turn_id: turn.turn_id })
+
+      const normalise = createClaudeNormaliser()
+      const stderr = new Response(proc.stderr).text()
+      let seq = 0
+      let end: TurnEnd | undefined
+      for await (const line of jsonLines(proc.stdout)) {
+        const out = normalise(line)
+        for (const event of out.events) send({ type: 'turn.event', turn_id: turn.turn_id, seq: seq++, event })
+        end ??= out.end
+      }
+      const exitCode = await proc.exited
+      running.delete(turn.turn_id)
+      await rm(turnDir, { recursive: true, force: true })
+
+      // a CLI that exits without a result line fails the turn with the end of its stderr
+      const tail = (await stderr).trim().split('\n').slice(-STDERR_LINES).join('\n')
+      ended(seq, end ?? failed(tail || `claude exited ${exitCode}`))
+    },
+
+    stopAll: () => {
+      for (const proc of running.values()) proc.kill()
+    },
+  }
+}

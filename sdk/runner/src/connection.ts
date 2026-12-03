@@ -2,6 +2,8 @@ import { hostname } from 'node:os'
 
 import pkg from '../package.json' with { type: 'json' }
 import { detectBases } from './bases.ts'
+import type { TurnStart } from './frames.ts'
+import { createTurns } from './turns.ts'
 
 const SUBPROTOCOL = 'uhp-runner.1'
 const FIRST_RETRY_MS = 1_000
@@ -21,6 +23,7 @@ export type RunnerOptions = {
   slots: number
   bases: string[]
   models: Record<string, string[]>
+  home: string
 }
 
 const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`)
@@ -32,6 +35,12 @@ export const run = async (options: RunnerOptions) => {
 
   let bases = await detectBases(options.bases, options.models)
   let socket: WebSocket | null = null
+  const turns = createTurns({
+    home: options.home,
+    send: frame => {
+      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(frame))
+    },
+  })
   const statusTimer = setInterval(async () => {
     const next = await detectBases(options.bases, options.models)
     if (JSON.stringify(next) === JSON.stringify(bases)) return
@@ -64,6 +73,8 @@ export const run = async (options: RunnerOptions) => {
         })
         current.addEventListener('message', event => {
           const frame = JSON.parse(String(event.data))
+          if (frame.type === 'turn.start')
+            return void turns.start(frame as TurnStart).catch(err => log(`turn ${frame.turn_id} failed: ${err}`))
           if (frame.type !== 'welcome') return
 
           retryMs = FIRST_RETRY_MS
@@ -72,6 +83,8 @@ export const run = async (options: RunnerOptions) => {
         current.addEventListener('close', event => resolve(event.code))
       })
       socket = null
+
+      turns.stopAll()
 
       const final = FINAL_CLOSES[code]
       if (final) throw new Error(final)

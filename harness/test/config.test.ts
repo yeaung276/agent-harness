@@ -32,6 +32,7 @@ describe('loadConfig', () => {
       SANDBOX_PORT_MAX: 4149,
       BROWSER_IDLE_MS: 300_000,
       PLACEMENT_MIN_FREE_MEMORY_MB: 128,
+      UHP_EVENTS_TTL_SECONDS: 3600,
       ...required,
     })
   })

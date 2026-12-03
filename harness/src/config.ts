@@ -17,22 +17,33 @@ export const ConfigSchema = Type.Object({
     ],
     { default: 'info' }
   ),
-  LOG_MAX_LINES: Type.Integer({ minimum: 1, default: 10_000 }),
-  LOG_TTL_HOURS: Type.Number({ exclusiveMinimum: 0, default: 24 }),
   APP_MODE: Type.Union([Type.Literal('server'), Type.Literal('worker')], { default: 'server' }),
   HOST: Type.String({ default: '127.0.0.1' }),
   PORT: Type.Integer({ minimum: 0, maximum: 65535, default: 3000 }),
-
-  // the server only: the proxy's own port, the URL apps are served under, and how a request names its workspace
+  
+  DATABASE_URL: Type.String({ minLength: 1 }),
+  REDIS_URL: Type.String({ minLength: 1 }),
+  WORKSPACES_DIR: Type.String({ minLength: 1, default: '/workspaces' }),
+  
+  LOG_MAX_LINES: Type.Integer({ minimum: 1, default: 10_000 }),
+  LOG_TTL_HOURS: Type.Number({ exclusiveMinimum: 0, default: 24 }),
+  
+  // the server only
   PROXY_PORT: Type.Integer({ minimum: 0, maximum: 65535, default: 3001 }),
   PROXY_URL: Type.String({ minLength: 1, default: 'http://localhost:3001' }),
   PROXY_MODE: Type.Union([Type.Literal('subdomain'), Type.Literal('cookie')], { default: 'subdomain' }),
   PROXY_TOKEN_SECRET: Type.Optional(Type.String({ minLength: 32 })),
+  
+  PLACEMENT_MIN_FREE_MEMORY_MB: Type.Number({ default: 128 }),
+  DATA_ENCRYPTION_KEY: Type.String({ pattern: '^[0-9a-f]{64}$' }),
 
-  DATABASE_URL: Type.String({ minLength: 1 }),
-  REDIS_URL: Type.String({ minLength: 1 }),
-  WORKSPACES_DIR: Type.String({ minLength: 1, default: '/workspaces' }),
+  WORKER_JOIN_SECRET: Type.Optional(Type.String({ minLength: 32 })),
+  WORKER_CA_KEY: Type.Optional(Type.String({ minLength: 1 })),
+  WORKER_CA_CERT: Type.Optional(Type.String({ minLength: 1 })),
 
+  UHP_EVENTS_TTL_SECONDS: Type.Integer({ minimum: 1, default: 3600 }),
+
+  // the worker only
   SANDBOX_MODE: Type.Union([Type.Literal('bwrap'), Type.Literal('none')], { default: 'none' }),
   SANDBOX_DEPS_ROOT: Type.String({ default: '/tmp/workspace-deps' }),
   SANDBOX_IDLE_MS: Type.Number({ default: 15 * 60 * 1000 }),
@@ -41,16 +52,8 @@ export const ConfigSchema = Type.Object({
   SANDBOX_PIDS_MAX: Type.Number({ default: 512 }),
   SANDBOX_PORT_MIN: Type.Number({ default: 4100 }),
   SANDBOX_PORT_MAX: Type.Number({ default: 4149 }),
-
   BROWSER_IDLE_MS: Type.Number({ default: 5 * 60 * 1000 }),
-  PLACEMENT_MIN_FREE_MEMORY_MB: Type.Number({ default: 128 }),
 
-  DATA_ENCRYPTION_KEY: Type.String({ pattern: '^[0-9a-f]{64}$' }),
-  WORKER_JOIN_SECRET: Type.Optional(Type.String({ minLength: 32 })),
-  // the server only; PEM, EC P-256
-  WORKER_CA_KEY: Type.Optional(Type.String({ minLength: 1 })),
-  WORKER_CA_CERT: Type.Optional(Type.String({ minLength: 1 })),
-  // the worker only
   WORKER_NAME: Type.Optional(Type.String({ pattern: '^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$' })),
   SERVER_URL: Type.Optional(Type.String({ minLength: 1 })),
 })

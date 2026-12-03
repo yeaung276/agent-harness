@@ -15,6 +15,7 @@ import { multipart } from '../src/plugins/multipart.ts'
 import { runnerRegistry } from '../src/plugins/runner-registry.ts'
 import { sandbox } from '../src/plugins/sandbox.ts'
 import { services } from '../src/plugins/services.ts'
+import { uhp } from '../src/plugins/uhp.ts'
 import { api } from '../src/routes/api/index.ts'
 import { mcp } from '../src/routes/mcp/index.ts'
 import { runnerRoutes } from '../src/routes/runners/index.ts'
@@ -52,6 +53,7 @@ export const buildTestApp = async (config: Config) => {
 
   await app.register(multipart)
   await app.register(runnerRegistry)
+  await app.register(uhp)
   await app.register(api, { prefix: '/api/v1' })
   await app.register(mcp, { prefix: '/mcp' })
   await app.register(runnerRoutes, { prefix: '/uhp' })

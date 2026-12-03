@@ -45,7 +45,7 @@ describe('machines page', () => {
 
     expect(page.statusCode).toBe(200)
     expect(page.body).toContain('No workers have registered yet.')
-    expect(page.body).toContain('aria-current="page">Machines</a>')
+    expect(page.body).toContain('aria-current="page">Sandbox Runners</a>')
     expect(page.body.indexOf('href="/machines"')).toBeGreaterThan(page.body.indexOf('href="/browsers"'))
   })
 

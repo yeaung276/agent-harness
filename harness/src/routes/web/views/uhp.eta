@@ -2,15 +2,16 @@
 <div class="px-8 py-6">
   <div class="flex items-start justify-between gap-4">
     <h1 class="text-xl font-semibold tracking-tight">UHP Harnesses</h1>
-    <button type="button" data-create class="rounded-md bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-700">Create harness</button>
+    <button type="button" data-create class="rounded-md bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-700"><%= it.tab === 'responses' ? 'Create response' : 'Create harness' %></button>
   </div>
 
   <nav role="tablist" class="mt-4 flex gap-1 border-b border-gray-200 text-sm">
-    <% [['harnesses', 'Harnesses', '/uhp/harnesses']].forEach(([tab, label, href]) => { %>
+    <% [['harnesses', 'Harnesses', '/uhp/harnesses'], ['responses', 'Responses', '/uhp/responses']].forEach(([tab, label, href]) => { %>
     <a role="tab" href="<%= href %>" aria-selected="<%= tab === it.tab %>" class="-mb-px border-b-2 border-transparent px-3 py-2 text-gray-500 hover:text-gray-900 aria-selected:border-gray-900 aria-selected:text-gray-900"><%= label %></a>
     <% }) %>
   </nav>
 
+  <% if (it.tab === 'harnesses') { %>
   <dialog id="harness-dialog" class="m-auto w-full max-w-lg rounded-lg border border-gray-200 p-6 shadow-lg backdrop:bg-black/30">
     <h2 data-title class="text-base font-semibold"><%= it.editId ? `Edit ${it.form?.name ?? 'harness'}` : 'Create harness' %></h2>
     <form method="post" action="<%= it.editId ? `/uhp/harnesses/${it.editId}/edit` : '/uhp/harnesses' %>" class="mt-4">
@@ -157,18 +158,211 @@
       </tbody>
     </table>
   </div>
+  <% } else { %>
+  <dialog id="response-dialog" class="m-auto w-full max-w-3xl rounded-lg border border-gray-200 p-6 shadow-lg backdrop:bg-black/30">
+    <h2 data-title class="font-mono text-base font-semibold"></h2>
+    <h3 class="mt-4 text-sm font-medium">Response</h3>
+    <pre data-response class="mt-1 max-h-96 overflow-auto rounded-md bg-gray-50 p-3 font-mono text-xs"></pre>
+    <h3 class="mt-4 text-sm font-medium">Input items</h3>
+    <pre data-input-items class="mt-1 max-h-64 overflow-auto rounded-md bg-gray-50 p-3 font-mono text-xs"></pre>
+    <form method="dialog" class="mt-6 flex justify-end">
+      <button type="submit" class="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium hover:bg-gray-50">Close</button>
+    </form>
+  </dialog>
+
+  <dialog id="create-dialog" class="m-auto w-full max-w-2xl rounded-lg border border-gray-200 p-6 shadow-lg backdrop:bg-black/30">
+    <h2 class="text-base font-semibold">Create response</h2>
+    <form class="mt-4">
+      <div class="flex gap-3">
+        <label class="block flex-1">
+          <span class="text-sm font-medium">Harness</span>
+          <select name="harness" class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm">
+            <option value="">The previous response's</option>
+            <% it.harnessOptions.forEach(harness => { %>
+            <option value="<%= harness.id %>"><%= harness.name %></option>
+            <% }) %>
+          </select>
+        </label>
+        <label class="block flex-1">
+          <span class="text-sm font-medium">Model</span>
+          <select name="model" class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 font-mono text-sm">
+            <option value="">Harness default</option>
+          </select>
+        </label>
+      </div>
+      <label class="mt-4 block">
+        <span class="text-sm font-medium">Input</span>
+        <textarea name="input" rows="4" required class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm"></textarea>
+      </label>
+      <label class="mt-4 block">
+        <span class="text-sm font-medium">Instructions <span class="font-normal text-gray-500">(optional)</span></span>
+        <textarea name="instructions" rows="2" class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm"></textarea>
+      </label>
+      <label class="mt-4 block">
+        <span class="text-sm font-medium">Previous response <span class="font-normal text-gray-500">(optional)</span></span>
+        <input name="previous_response_id" placeholder="resp_…" class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 font-mono text-sm">
+      </label>
+      <label class="mt-4 block">
+        <span class="text-sm font-medium">Metadata <span class="font-normal text-gray-500">(optional, JSON object)</span></span>
+        <textarea name="metadata" rows="2" placeholder='{ "ticket": "ENG-1" }' class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 font-mono text-sm"></textarea>
+      </label>
+      <div class="mt-4 flex gap-6 text-sm">
+        <label class="flex items-center gap-2"><input name="stream" type="checkbox" checked> Stream</label>
+        <label class="flex items-center gap-2"><input name="store" type="checkbox" checked> Store</label>
+      </div>
+      <p data-error hidden class="mt-2 text-sm text-red-600"></p>
+      <pre data-output hidden class="mt-4 max-h-80 overflow-auto rounded-md bg-gray-50 p-3 font-mono text-xs"></pre>
+      <div class="mt-6 flex justify-end gap-2">
+        <button type="submit" formmethod="dialog" formnovalidate class="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium hover:bg-gray-50">Close</button>
+        <button type="submit" data-submit class="rounded-md bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-700 disabled:bg-gray-400">Create</button>
+      </div>
+    </form>
+  </dialog>
+  <script type="module">
+    import { EventSourceParserStream } from 'https://cdn.jsdelivr.net/npm/eventsource-parser@4.1.3/stream/+esm'
+
+    const details = document.getElementById('response-dialog')
+    const creating = document.getElementById('create-dialog')
+    const form = creating.querySelector('form')
+    const fields = form.elements
+    const submit = creating.querySelector('[data-submit]')
+    const output = creating.querySelector('[data-output]')
+    const error = creating.querySelector('[data-error]')
+    let created = false
+
+    // the detail dialog shows the response and its input items as the API answers them
+    document.addEventListener('click', async event => {
+      const button = event.target.closest('[data-show]')
+      if (!button) return
+      const { response, input_items } = await (await fetch(`/uhp/responses/${button.dataset.show}`)).json()
+      details.querySelector('[data-title]').textContent = response.id
+      details.querySelector('[data-response]').textContent = JSON.stringify(response, null, 2)
+      details.querySelector('[data-input-items]').textContent = JSON.stringify(input_items, null, 2)
+      details.showModal()
+    })
+
+    const fail = message => {
+      error.textContent = message
+      error.hidden = false
+    }
+
+    document.querySelector('[data-create]').addEventListener('click', () => {
+      form.reset()
+      fields.model.replaceChildren(new Option('Harness default', ''))
+      error.hidden = true
+      output.hidden = true
+      creating.showModal()
+    })
+
+    // a created response shows in the table once the dialog closes
+    creating.addEventListener('close', () => created && location.reload())
+
+    // the model select offers the picked harness's models
+    fields.harness.addEventListener('change', async () => {
+      fields.model.replaceChildren(new Option('Harness default', ''))
+      if (!fields.harness.value) return
+      const { models } = await (await fetch(`/uhp/harnesses/${fields.harness.value}/models`)).json()
+      for (const model of models)
+        fields.model.add(new Option(model.available ? model.id : `${model.id} (unavailable)`, model.id))
+    })
+
+    // the task as POST /api/v1/responses takes it: the terminal response, or each event as it arrives
+    form.addEventListener('submit', async event => {
+      if (event.submitter?.formMethod === 'dialog') return
+      event.preventDefault()
+      error.hidden = true
+
+      let metadata
+      try {
+        metadata = JSON.parse(fields.metadata.value.trim() || '{}')
+      } catch {
+        return fail('Metadata is a JSON object.')
+      }
+      const body = {
+        input: fields.input.value,
+        ...(fields.model.value && { model: fields.model.value }),
+        metadata: { ...metadata, ...(fields.harness.value && { harness_id: fields.harness.value }) },
+        ...(fields.previous_response_id.value.trim() && { previous_response_id: fields.previous_response_id.value.trim() }),
+        ...(fields.instructions.value && { instructions: fields.instructions.value }),
+        stream: fields.stream.checked,
+        store: fields.store.checked,
+      }
+
+      submit.disabled = true
+      output.textContent = ''
+      output.hidden = false
+      try {
+        const res = await fetch('/uhp/responses', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+        if (!res.ok) {
+          output.hidden = true
+          return fail((await res.json()).message)
+        }
+        created = true
+        if (!body.stream) {
+          output.textContent = JSON.stringify(await res.json(), null, 2)
+          return
+        }
+        const events = res.body.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream()).getReader()
+        for (let read = await events.read(); !read.done; read = await events.read()) {
+          output.textContent += `${read.value.data}\n`
+          output.scrollTop = output.scrollHeight
+        }
+      } finally {
+        submit.disabled = false
+      }
+    })
+  </script>
+
+  <div class="mt-6 overflow-x-auto rounded-lg border border-gray-200">
+    <table class="w-full text-left text-sm">
+      <thead class="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
+        <tr>
+          <th class="px-4 py-2.5 font-medium">ID</th>
+          <th class="px-4 py-2.5 font-medium">Harness</th>
+          <th class="px-4 py-2.5 font-medium">Status</th>
+          <th class="px-4 py-2.5 font-medium">Model</th>
+          <th class="px-4 py-2.5 font-medium">Session</th>
+          <th class="px-4 py-2.5 font-medium">Previous</th>
+          <th class="px-4 py-2.5 font-medium">By</th>
+          <th class="px-4 py-2.5 font-medium">Created</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-gray-200">
+        <% if (!it.responses.length) { %>
+        <tr><td colspan="8" class="px-4 py-6 text-center text-gray-500"><%= it.pagination.total ? 'No responses on this page.' : 'No responses yet.' %></td></tr>
+        <% } %>
+        <% it.responses.forEach(response => { %>
+        <tr>
+          <td class="px-4 py-2.5"><button type="button" data-show="<%= response.id %>" class="font-mono font-medium hover:underline"><%= response.id %></button></td>
+          <td class="px-4 py-2.5 text-gray-600"><%= response.harness %></td>
+          <td class="px-4 py-2.5 text-gray-600"><%= response.status %></td>
+          <td class="px-4 py-2.5 font-mono text-gray-600"><%= response.model %></td>
+          <td class="px-4 py-2.5 font-mono text-gray-600"><%= response.sessionId %></td>
+          <td class="px-4 py-2.5 font-mono text-gray-600"><%= response.previousResponseId %></td>
+          <td class="px-4 py-2.5 text-gray-600"><%= response.createdBy %></td>
+          <td class="px-4 py-2.5 text-gray-600"><%= response.createdAt %></td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <% } %>
 
   <% if (it.pagination.total) { %>
   <nav class="mt-3 flex items-center justify-between text-sm text-gray-600" aria-label="Pagination">
-    <span><%= it.harnesses.length ? `${it.pagination.from}–${it.pagination.to} of ${it.pagination.total}` : `${it.pagination.total} in all` %></span>
+    <span><%= it.pagination.to >= it.pagination.from ? `${it.pagination.from}–${it.pagination.to} of ${it.pagination.total}` : `${it.pagination.total} in all` %></span>
     <div class="flex gap-2">
       <% if (it.pagination.prev) { %>
-      <a href="/uhp/harnesses?page=<%= it.pagination.prev %>" class="rounded-md border border-gray-300 px-3 py-1.5 hover:bg-gray-50">Previous</a>
+      <a href="/uhp/<%= it.tab %>?page=<%= it.pagination.prev %>" class="rounded-md border border-gray-300 px-3 py-1.5 hover:bg-gray-50">Previous</a>
       <% } else { %>
       <span class="rounded-md border border-gray-200 px-3 py-1.5 text-gray-300">Previous</span>
       <% } %>
       <% if (it.pagination.next) { %>
-      <a href="/uhp/harnesses?page=<%= it.pagination.next %>" class="rounded-md border border-gray-300 px-3 py-1.5 hover:bg-gray-50">Next</a>
+      <a href="/uhp/<%= it.tab %>?page=<%= it.pagination.next %>" class="rounded-md border border-gray-300 px-3 py-1.5 hover:bg-gray-50">Next</a>
       <% } else { %>
       <span class="rounded-md border border-gray-200 px-3 py-1.5 text-gray-300">Next</span>
       <% } %>

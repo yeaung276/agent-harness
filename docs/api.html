@@ -1662,8 +1662,7 @@
   <tbody>
     <tr><td><code>input</code></td><td>A string, or messages whose content is a string or <code>input_text</code> parts. The last <code>user</code> message is the prompt; <code>system</code> and <code>developer</code> messages join the instructions; earlier <code>user</code> and <code>assistant</code> messages are not given to the agent. <code>input_file</code>, <code>input_image</code>, <code>input_response</code> and <code>resume</code> items answer <code>400 invalid_input</code>.</td></tr>
     <tr><td><code>model</code></td><td>Passed to the CLI. Absent: the harness's <code>defaultModel</code>, or the CLI's own default.</td></tr>
-    <tr><td><code>metadata.harness_id</code></td><td>Absent: the caller's oldest harness.</td></tr>
-    <tr><td><code>metadata.browser_id</code></td><td>An alive browser session of the harness's sandbox, used from this turn on.</td></tr>
+    <tr><td><code>metadata.harness_id</code></td><td>Required on a session's first task. A continued session keeps its harness.</td></tr>
     <tr><td><code>previous_response_id</code></td><td>Continues that response's session.</td></tr>
     <tr><td><code>instructions</code></td><td>Added to this turn's instructions.</td></tr>
     <tr><td><code>max_step</code>, <code>timeout_seconds</code></td><td>This turn's budgets; absent, the harness's, then <code>UHP_DEFAULT_MAX_STEP</code> and <code>UHP_DEFAULT_TIMEOUT_SECONDS</code>.</td></tr>
@@ -1694,18 +1693,16 @@
   "metadata": {
     "harness_id": "chrn_0c6f2a9e4b1d4e7f8a3b5c6d7e8f9a0b",
     "session_id": "hsess_41d07a2c9e8b4f6a8d1c3e5f7a9b0c2d",
-    "browser_id": "c3d4e5f6-0718-4293-a4b5-c6d7e8f90a1b",
     "runner": "build-mac-1"
   }
 }</code></pre>
-<p>Client <code>metadata</code> keys come back as sent. The server adds <code>harness_id</code>, <code>session_id</code>, <code>runner</code> (the runner's name), <code>browser_id</code> once the session has one, and <code>ignored_fields</code> when not empty. <code>usage</code> is <code>null</code> when the CLI reported none.</p>
+<p>Client <code>metadata</code> keys come back as sent. The server adds <code>harness_id</code>, <code>session_id</code>, <code>runner</code> (the runner's name), and <code>ignored_fields</code> when not empty. <code>usage</code> is <code>null</code> when the CLI reported none.</p>
 <h4>Errors</h4>
 <table class="compact">
   <tbody>
-    <tr><td><code>400 invalid_input</code></td><td>No user text; an item type this server doesn't take</td></tr>
-    <tr><td><code>404 harness_not_found</code></td><td>The harness, or the harness of the continued session, is not the caller's or is deleted</td></tr>
-    <tr><td><code>404 response_not_found</code></td><td><code>previous_response_id</code> names no response of the caller</td></tr>
-    <tr><td><code>404 ch_browser_not_found</code></td><td><code>browser_id</code> names no alive browser session of the harness's sandbox</td></tr>
+    <tr><td><code>400 invalid_input</code></td><td>No user text; an item type this server doesn't take; a first task without <code>metadata.harness_id</code></td></tr>
+    <tr><td><code>404 harness_not_found</code></td><td>No harness has the id, or the harness, or the continued session's, is retired</td></tr>
+    <tr><td><code>404 response_not_found</code></td><td><code>previous_response_id</code> names no response</td></tr>
     <tr><td><code>409 harness_mismatch</code></td><td><code>harness_id</code> differs from the continued session's</td></tr>
     <tr><td><code>409 session_busy</code></td><td>A turn of the session is <code>in_progress</code></td></tr>
     <tr><td><code>422 model_unavailable</code></td><td>No live runner of the harness's <code>runnerGroup</code> offers the model for the base</td></tr>

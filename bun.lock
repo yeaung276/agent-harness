@@ -18,6 +18,8 @@
       "name": "harness",
       "version": "0.1.9",
       "dependencies": {
+        "@esfx/async-queue": "1.0.0",
+        "@esfx/canceltoken": "^1.0.0",
         "@fastify/cookie": "^11.1.3",
         "@fastify/formbody": "^9.0.1",
         "@fastify/multipart": "^10.1.4",
@@ -161,6 +163,16 @@
     "@esbuild/win32-ia32": ["@esbuild/win32-ia32@0.25.12", "", { "os": "win32", "cpu": "ia32" }, "sha512-HkqnmmBoCbCwxUKKNPBixiWDGCpQGVsrQfJoVGYLPT41XWF8lHuE5N6WhVia2n4o5QK5M4tYr21827fNhi4byQ=="],
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.25.12", "", { "os": "win32", "cpu": "x64" }, "sha512-alJC0uCZpTFrSL0CCDjcgleBXPnCrEAhTBILpeAp7M/OFgoqtAetfBzX0xM00MUsVVPpVjlPuMbREqnZCXaTnA=="],
+
+    "@esfx/async-queue": ["@esfx/async-queue@1.0.0", "", { "dependencies": { "@esfx/async-waitqueue": "^1.0.0", "@esfx/cancelable": "^1.0.0" } }, "sha512-vtHMAomoBjq9naX9K84BwWY2BP5NGzwlKyLo/lSOTLBA0yuGRaI7+P1Aqm4wPCC/wgof4s3pWrdy7Sb7nrzETg=="],
+
+    "@esfx/async-waitqueue": ["@esfx/async-waitqueue@1.0.0", "", { "dependencies": { "@esfx/cancelable": "^1.0.0" } }, "sha512-LrPP501g1hhEq5wlW59A7WHl/43JQvm19HYhAMVUB7YoS+UQVHY/Rg9nEnyFhverTU24tXOWXlPKp0arju5B8Q=="],
+
+    "@esfx/cancelable": ["@esfx/cancelable@1.0.0", "", { "dependencies": { "@esfx/disposable": "^1.0.0" } }, "sha512-2dry/TuOT9ydpw86f396v09cyi/gLeGPIZSH4Gx+V/qKQaS/OXCRurCY+Cn8zkBfTAgFsjk9NE15d+LPo2kt9A=="],
+
+    "@esfx/canceltoken": ["@esfx/canceltoken@1.0.0", "", { "dependencies": { "@esfx/cancelable": "^1.0.0", "@esfx/disposable": "^1.0.0", "tslib": "^2.4.0" } }, "sha512-/TgdzC5O89w5v0TgwE2wcdtampWNAFOxzurCtb4RxYVr3m72yk3Bg82vMdznx+H9nnf28zVDR0PtpZO9FxmOkw=="],
+
+    "@esfx/disposable": ["@esfx/disposable@1.0.0", "", {}, "sha512-hu7EI+YxlEWEKrb2himbS13HNaq5mlUePASf99KeQqkiNeqiAZbKqG4w59uDcLZs8JrV3qJqS/NYib5ZMhbfTQ=="],
 
     "@fastify/accept-negotiator": ["@fastify/accept-negotiator@2.1.1", "", {}, "sha512-gO48sJ/4+P9hYE24tEoWQF4fZvCfRmStf6NFhuT5hwXkH+3JXGdemoE/7ympeQZglieeLJx256rbg8e58IrCyA=="],
 
