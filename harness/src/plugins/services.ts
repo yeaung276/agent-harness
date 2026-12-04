@@ -18,7 +18,7 @@ const createServices = (app: FastifyInstance) => ({
     browserIdleMs: app.config.BROWSER_IDLE_MS,
     minFreeMemoryMb: app.config.PLACEMENT_MIN_FREE_MEMORY_MB,
   }),
-  tokens: createTokenService({ db: app.db }),
+  tokens: createTokenService({ db: app.db, dataEncryptionKey: app.config.DATA_ENCRYPTION_KEY }),
   workspaces: createWorkspaceService({
     db: app.db,
     dir: app.config.WORKSPACES_DIR,
