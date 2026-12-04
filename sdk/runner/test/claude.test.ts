@@ -15,6 +15,7 @@ const turnOf = (fields: Partial<TurnStart> = {}): TurnStart => ({
   native_ref: null,
   instructions: '',
   input: 'Say hi',
+  mcp_servers: [],
   disabled_tools: [],
   ...fields,
 })
@@ -26,8 +27,8 @@ const normalise = (lines: Record<string, unknown>[]) => {
 }
 
 describe('claudeArgs', () => {
-  test('a first turn starts its native session, and claude runs its own tools without asking', () => {
-    expect(claudeArgs(turnOf(), 'uuid-1')).toEqual([
+  test("a first turn starts its native session, claude loads only the turn's MCP servers and runs its tools without asking", () => {
+    expect(claudeArgs(turnOf(), 'uuid-1', '/turn/mcp.json')).toEqual([
       '-p',
       '--output-format',
       'stream-json',
@@ -35,13 +36,16 @@ describe('claudeArgs', () => {
       '--include-partial-messages',
       '--session-id',
       'uuid-1',
+      '--strict-mcp-config',
+      '--mcp-config',
+      '/turn/mcp.json',
       '--permission-mode',
       'bypassPermissions',
     ])
   })
 
   test('a later turn resumes the native session', () => {
-    const args = claudeArgs(turnOf({ native_ref: 'native-1' }), 'uuid-1')
+    const args = claudeArgs(turnOf({ native_ref: 'native-1' }), 'uuid-1', '/turn/mcp.json')
 
     expect(args).toContain('--resume')
     expect(args[args.indexOf('--resume') + 1]).toBe('native-1')
@@ -49,7 +53,11 @@ describe('claudeArgs', () => {
   })
 
   test("the harness's disabledTools go to --disallowedTools, each as it is written", () => {
-    const args = claudeArgs(turnOf({ disabled_tools: ['WebSearch', 'Bash(rm:*)'], instructions: 'Use bun.' }), 'uuid-1')
+    const args = claudeArgs(
+      turnOf({ disabled_tools: ['WebSearch', 'Bash(rm:*)'], instructions: 'Use bun.' }),
+      'uuid-1',
+      '/turn/mcp.json'
+    )
 
     expect(args.slice(args.indexOf('--disallowedTools'))).toEqual([
       '--disallowedTools',
@@ -62,7 +70,11 @@ describe('claudeArgs', () => {
   })
 
   test('the model and instructions are passed when the turn has them', () => {
-    const args = claudeArgs(turnOf({ model: 'claude-sonnet-5-5', instructions: 'Use bun.' }), 'uuid-1')
+    const args = claudeArgs(
+      turnOf({ model: 'claude-sonnet-5-5', instructions: 'Use bun.' }),
+      'uuid-1',
+      '/turn/mcp.json'
+    )
 
     expect(args.slice(args.indexOf('--model'), args.indexOf('--model') + 2)).toEqual(['--model', 'claude-sonnet-5-5'])
     expect(args.slice(-2)).toEqual(['--append-system-prompt', 'Use bun.'])
@@ -110,6 +122,27 @@ describe('createClaudeNormaliser', () => {
       usage: { input_tokens: 96_458, output_tokens: 80, total_tokens: 96_538 },
       model: 'claude-haiku-5-5',
     })
+  })
+
+  test("an MCP tool's call is named without claude's mcp__<server>__ prefix", () => {
+    const { events } = normalise([
+      {
+        type: 'stream_event',
+        event: {
+          type: 'content_block_start',
+          index: 0,
+          content_block: { type: 'tool_use', id: 'toolu_1', name: 'mcp__sandbox__read_file' },
+        },
+      },
+    ])
+
+    expect(events).toEqual([
+      {
+        kind: 'item.added',
+        index: 0,
+        item: { type: 'function_call', call_id: 'toolu_1', name: 'read_file', arguments: '' },
+      },
+    ])
   })
 
   test("a subagent's lines are left out", () => {

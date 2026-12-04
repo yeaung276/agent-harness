@@ -56,7 +56,7 @@
       </div>
       <label class="mt-4 block">
         <span class="text-sm font-medium">MCP servers <span class="font-normal text-gray-500">(optional, JSON)</span></span>
-        <textarea name="mcpServers" rows="3" placeholder='[{ "name": "sandbox", "url": "http://localhost/sandboxes/&lt;workspace id&gt;/mcp" }]' class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 font-mono text-sm"><%= it.form?.mcpServers ?? '' %></textarea>
+        <textarea name="mcpServers" rows="3" placeholder='[{ "name": "sandbox" }]' class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 font-mono text-sm"><%= it.form?.mcpServers ?? '' %></textarea>
       </label>
       <label class="mt-4 block">
         <span class="text-sm font-medium">Skills <span class="font-normal text-gray-500">(optional, JSON)</span></span>

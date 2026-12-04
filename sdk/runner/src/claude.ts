@@ -5,12 +5,15 @@ const DELTA_KINDS: Record<string, 'text.delta' | 'reasoning.delta' | 'arguments.
   thinking_delta: 'reasoning.delta',
   input_json_delta: 'arguments.delta',
 }
+// claude names an MCP server's tool mcp__<server>__<tool>
+const MCP_PREFIX = /^mcp__.+?__/
 
 type Line = Record<string, any>
 type Block = { index: number; item: RunnerItem; text: string }
 
-// the claude command line of a turn: a first turn starts the native session sessionId, a later one resumes it
-export const claudeArgs = (turn: TurnStart, sessionId: string) => [
+// the claude command line of a turn: a first turn starts the native session sessionId, a later one resumes it.
+// mcpConfig is the turn's mcp.json, the only MCP servers claude loads
+export const claudeArgs = (turn: TurnStart, sessionId: string, mcpConfig: string) => [
   '-p',
   '--output-format',
   'stream-json',
@@ -18,6 +21,9 @@ export const claudeArgs = (turn: TurnStart, sessionId: string) => [
   '--include-partial-messages',
   ...(turn.native_ref ? ['--resume', turn.native_ref] : ['--session-id', sessionId]),
   ...(turn.model ? ['--model', turn.model] : []),
+  '--strict-mcp-config',
+  '--mcp-config',
+  mcpConfig,
   '--permission-mode',
   'bypassPermissions',
   ...(turn.disabled_tools.length ? ['--disallowedTools', ...turn.disabled_tools] : []),
@@ -27,7 +33,8 @@ export const claudeArgs = (turn: TurnStart, sessionId: string) => [
 const itemOf = (block: { type: string; id?: string; name?: string }): RunnerItem | null => {
   if (block.type === 'text') return { type: 'message', content: [] }
   if (block.type === 'thinking') return { type: 'reasoning', summary: [] }
-  if (block.type === 'tool_use') return { type: 'function_call', call_id: block.id!, name: block.name!, arguments: '' }
+  if (block.type === 'tool_use')
+    return { type: 'function_call', call_id: block.id!, name: block.name!.replace(MCP_PREFIX, ''), arguments: '' }
   return null
 }
 

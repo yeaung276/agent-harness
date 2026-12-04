@@ -1,4 +1,4 @@
-import { mkdir, rm } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { claudeArgs, createClaudeNormaliser } from './claude.ts'
@@ -45,13 +45,21 @@ export const createTurns = ({ home, send }: { home: string; send: Send }) => {
         await mkdir(turnDir, { recursive: true })
         const promptPath = join(turnDir, 'prompt.txt')
         await Bun.write(promptPath, turn.input)
-        proc = Bun.spawn(['claude', ...claudeArgs(turn, crypto.randomUUID())], {
+        // the MCP servers' headers carry secrets, so only this user reads the file
+        const mcpConfig = join(turnDir, 'mcp.json')
+        const mcpServers = turn.mcp_servers.map(({ name, transport, ...server }) => [
+          name,
+          { type: transport, ...server },
+        ])
+        await writeFile(mcpConfig, JSON.stringify({ mcpServers: Object.fromEntries(mcpServers) }), { mode: 0o600 })
+        proc = Bun.spawn(['claude', ...claudeArgs(turn, crypto.randomUUID(), mcpConfig)], {
           cwd: sessionDir,
           stdin: Bun.file(promptPath),
           stdout: 'pipe',
           stderr: 'pipe',
         })
       } catch (err) {
+        await rm(turnDir, { recursive: true, force: true })
         return ended(0, failed(err instanceof Error ? err.message : String(err)))
       }
       running.set(turn.turn_id, proc)

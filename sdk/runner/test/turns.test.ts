@@ -8,9 +8,14 @@ import type { TurnStart } from '../src/frames.ts'
 const FIXTURE = new URL('./fixtures/claude-turn.jsonl', import.meta.url).pathname
 const TURNS_MODULE = join(import.meta.dirname, '..', 'src', 'turns.ts')
 
-// a claude that writes down how it was run, then prints the recorded turn, or fails when FAKE_CLAUDE_FAIL is set
+// a claude that writes down how it was run and its mcp.json with the file's mode, then prints the recorded turn,
+// or fails when FAKE_CLAUDE_FAIL is set
 const FAKE_CLAUDE = `#!/bin/sh
 printf '%s\\n' "$@" > "$FAKE_CLAUDE_DIR/args"
+while [ $# -gt 0 ]; do
+  if [ "$1" = --mcp-config ]; then cp "$2" "$FAKE_CLAUDE_DIR/mcp.json"; ls -l "$2" | cut -c1-10 > "$FAKE_CLAUDE_DIR/mcp-mode"; fi
+  shift
+done
 pwd > "$FAKE_CLAUDE_DIR/cwd"
 cat > "$FAKE_CLAUDE_DIR/stdin"
 if [ -n "$FAKE_CLAUDE_FAIL" ]; then echo "starting" >&2; echo "not logged in" >&2; exit 1; fi
@@ -35,6 +40,14 @@ const turnOf = (fields: Partial<TurnStart> = {}): TurnStart => ({
   native_ref: null,
   instructions: 'Use bun.',
   input: 'Run echo hi',
+  mcp_servers: [
+    {
+      name: 'sandbox',
+      url: 'http://localhost:3000/mcp/sandboxes/ws-1',
+      transport: 'http',
+      headers: { Authorization: 'Bearer temporary' },
+    },
+  ],
   disabled_tools: ['WebSearch'],
   ...fields,
 })
@@ -54,7 +67,7 @@ console.log(JSON.stringify(frames))`
 }
 
 describe('createTurns', () => {
-  test("runs claude in the session's directory with the prompt on stdin, and sends its events and end", async () => {
+  test("runs claude in the session's directory with the prompt on stdin and the turn's MCP servers, and sends its events and end", async () => {
     const turn = turnOf()
 
     const frames = await run(turn)
@@ -67,6 +80,20 @@ describe('createTurns', () => {
       '--disallowedTools',
       'WebSearch',
     ])
+    expect(args.slice(args.indexOf('--mcp-config'), args.indexOf('--mcp-config') + 2)).toEqual([
+      '--mcp-config',
+      join(home, 'turns', turn.turn_id, 'mcp.json'),
+    ])
+    expect(await Bun.file(join(dir, 'mcp.json')).json()).toEqual({
+      mcpServers: {
+        sandbox: {
+          type: 'http',
+          url: 'http://localhost:3000/mcp/sandboxes/ws-1',
+          headers: { Authorization: 'Bearer temporary' },
+        },
+      },
+    })
+    expect(await Bun.file(join(dir, 'mcp-mode')).text()).toBe('-rw-------\n')
 
     expect(frames[0]).toEqual({ type: 'turn.accepted', turn_id: turn.turn_id })
     const events = frames.filter(frame => frame.type === 'turn.event')

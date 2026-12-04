@@ -18,6 +18,7 @@ describe('loadConfig', () => {
       APP_MODE: 'server',
       HOST: '127.0.0.1',
       PORT: 8080,
+      PUBLIC_URL: 'http://localhost:3000',
       PROXY_PORT: 3001,
       PROXY_URL: 'http://localhost:3001',
       PROXY_MODE: 'subdomain',
@@ -33,6 +34,7 @@ describe('loadConfig', () => {
       BROWSER_IDLE_MS: 300_000,
       PLACEMENT_MIN_FREE_MEMORY_MB: 128,
       UHP_EVENTS_TTL_SECONDS: 3600,
+      UHP_DEFAULT_TIMEOUT_SECONDS: 7200,
       ...required,
     })
   })

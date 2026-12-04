@@ -1,10 +1,17 @@
 import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import { loadConfig } from '../../../../src/config.ts'
-import { users, workspaces } from '../../../../src/db/schema.ts'
+import { users } from '../../../../src/db/schema.ts'
 import { buildTestApp } from '../../../test-app.ts'
 
-const app = await buildTestApp(loadConfig({ ...process.env, NODE_ENV: 'test', LOG_LEVEL: 'silent' }))
+// a harness's own sandbox is a workspace made for it, so its folder lands here
+const dir = await mkdtemp(join(tmpdir(), 'uhp-harnesses-'))
+const app = await buildTestApp(
+  loadConfig({ ...process.env, NODE_ENV: 'test', LOG_LEVEL: 'silent', WORKSPACES_DIR: dir })
+)
 
 const signUp = async () => {
   const [user] = await app.db
@@ -16,11 +23,6 @@ const signUp = async () => {
 }
 
 const alice = await signUp()
-
-const [workspace] = await app.db
-  .insert(workspaces)
-  .values({ name: `ws-${crypto.randomUUID().slice(0, 8)}`, userId: alice.id })
-  .returning({ id: workspaces.id })
 
 // a group with one runner that last offered claude-sonnet-5-5 for claude-code
 const newGroup = async () => {
@@ -41,7 +43,12 @@ const group = await newGroup()
 
 afterAll(async () => {
   await app.close()
+  await rm(dir, { recursive: true })
 })
+
+// this server's MCP endpoint of a workspace's sandbox
+const sandboxUrl = (workspaceId: string) => `${app.config.PUBLIC_URL}/mcp/sandboxes/${workspaceId}`
+const sandboxUrlPattern = new RegExp(`^${sandboxUrl('')}[0-9a-f-]{36}$`)
 
 const harnessBody = () => ({
   name: 'Web dev',
@@ -50,7 +57,7 @@ const harnessBody = () => ({
   defaultModel: 'claude-sonnet-5-5',
   systemPrompt: 'Use bun.',
   mcpServers: [
-    { name: 'sandbox', url: `http://localhost/sandboxes/${workspace!.id}/mcp` },
+    { name: 'sandbox' },
     {
       name: 'linear',
       url: 'https://mcp.linear.app/mcp',
@@ -92,13 +99,14 @@ const create = async (body: object = harnessBody()) => {
 }
 
 describe('UHP harnesses', () => {
-  test('a harness is created with its group, sandbox, MCP servers and skills, and read back as sent', async () => {
+  test('a harness is created with its group, sandbox, MCP servers and skills, and read back as sent with its sandbox url', async () => {
     const body = harnessBody()
 
     const harness = await create(body)
 
     expect(harness).toEqual({
       ...body,
+      mcpServers: [{ name: 'sandbox', url: expect.stringMatching(sandboxUrlPattern) }, body.mcpServers[1]],
       id: expect.stringMatching(/^chrn_[0-9a-f]{32}$/),
       object: 'harness',
       baseLabel: 'Claude Code',
@@ -158,6 +166,55 @@ describe('UHP harnesses', () => {
 
   const sandbox = () => harnessBody().mcpServers[0]!
   const skill = () => harnessBody().skills[0]!
+
+  test('a sandbox without a url gets a workspace of its own, and keeps it when saved again without a url', async () => {
+    const harness = await create({ ...harnessBody(), mcpServers: [{ name: 'sandbox' }] })
+
+    const workspaceId = harness.mcpServers[0].url.split('/').at(-1)
+    expect(harness.mcpServers).toEqual([{ name: 'sandbox', url: sandboxUrl(workspaceId) }])
+    expect((await app.services.workspaces.get(workspaceId)).name).toMatch(/^sandbox-[0-9a-f]{8}$/)
+
+    const res = await send('PUT', `/harnesses/${harness.id}`, alice.headers, {
+      ...harness,
+      mcpServers: [{ name: 'sandbox' }],
+    })
+    expect(res.json().mcpServers).toEqual(harness.mcpServers)
+  })
+
+  test('removing the sandbox deletes its workspace, and a sandbox added later gets a new one', async () => {
+    const harness = await create({ ...harnessBody(), mcpServers: [{ name: 'sandbox' }] })
+    const workspaceId = harness.mcpServers[0].url.split('/').at(-1)
+
+    const removed = await send('PUT', `/harnesses/${harness.id}`, alice.headers, {
+      ...harness,
+      mcpServers: [],
+      skills: [],
+    })
+    expect(removed.json().mcpServers).toEqual([])
+    await expect(app.services.workspaces.get(workspaceId)).rejects.toThrow()
+
+    const added = await send('PUT', `/harnesses/${harness.id}`, alice.headers, {
+      ...harness,
+      mcpServers: [{ name: 'sandbox' }],
+    })
+    expect(added.json().mcpServers[0].url).toMatch(sandboxUrlPattern)
+    expect(added.json().mcpServers[0].url).not.toBe(harness.mcpServers[0].url)
+  })
+
+  test("a new harness sent another harness's sandbox url gets a workspace of its own", async () => {
+    const other = await create({ ...harnessBody(), mcpServers: [{ name: 'sandbox' }] })
+
+    const harness = await create({ ...harnessBody(), mcpServers: [other.mcpServers[0]] })
+
+    expect(harness.mcpServers[0].url).toMatch(sandboxUrlPattern)
+    expect(harness.mcpServers[0].url).not.toBe(other.mcpServers[0].url)
+  })
+
+  test("a sandbox at another server's url is one more remote MCP server, kept as sent", async () => {
+    const mcpServers = [{ name: 'sandbox', url: 'https://x.example/mcp' }]
+
+    expect((await create({ ...harnessBody(), mcpServers, skills: [] })).mcpServers).toEqual(mcpServers)
+  })
 
   test("disabledTools takes the base's own tool names and the sandbox tools' names as they are", async () => {
     const harness = await create({ ...harnessBody(), disabledTools: ['WebSearch', 'Bash', 'exec'] })
@@ -230,18 +287,7 @@ describe('UHP harnesses', () => {
       'invalid_input',
       'mcpServers.1.name',
     ],
-    [
-      'a sandbox url of another form',
-      { mcpServers: [{ name: 'sandbox', url: 'http://localhost/mcp' }] },
-      'invalid_input',
-      'mcpServers.0.url',
-    ],
-    [
-      'a sandbox no workspace has',
-      { mcpServers: [{ name: 'sandbox', url: `http://localhost/sandboxes/${crypto.randomUUID()}/mcp` }] },
-      'ch_sandbox_not_found',
-      'mcpServers.0.url',
-    ],
+    ['an MCP server without a url', { mcpServers: [sandbox(), { name: 'docs' }] }, 'invalid_input', 'mcpServers.1.url'],
     [
       'sse on codex',
       {
@@ -252,7 +298,6 @@ describe('UHP harnesses', () => {
       'unsupported_transport',
       'mcpServers.1.transport',
     ],
-    ['skills without the sandbox', { mcpServers: [] }, 'invalid_input', 'skills'],
     [
       'two skills of one folder',
       { skills: [skill(), { ...skill(), name: 'release notes' }] },

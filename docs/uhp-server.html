@@ -26,13 +26,13 @@
               <tr><td>Client API</td><td><code>/api/v1</code> on the server pod's <code>PORT</code>; see <a href="api.html#uhp">API · UHP</a></td></tr>
               <tr><td>Runner socket</td><td><code>wss://&lt;server&gt;/uhp/runner</code>, opened by the runner, <code>Authorization: Bearer rnr_…</code></td></tr>
               <tr><td>Bases</td><td><code>claude-code</code> (the <code>claude</code> CLI) and <code>codex</code> (the <code>codex</code> CLI), installed and logged in on the runner machines</td></tr>
-              <tr><td>Agent's tools</td><td>The CLI's own tools; the <a href="#sandbox-tools">sandbox tools</a>: files, shell, app and browser of the workspace the harness's <code>sandbox</code> MCP entry names; and the harness's remote MCP servers. The harness's <code>disabledTools</code> turns any of them off.</td></tr>
+              <tr><td>Agent's tools</td><td>The CLI's own tools; the <a href="#sandbox-tools">sandbox tools</a>: files, shell, app and browser of the workspace the harness's <code>sandbox</code> MCP entry names; and the harness's remote MCP servers. The harness's <code>disabledTools</code> turns off any of the CLI's own tools.</td></tr>
             </tbody>
           </table>
 
           <figure>
             <div class="diagram">
-              <svg class="c4" viewBox="0 0 1160 960" role="img" aria-label="Containers of the UHP server. A UHP client, a product backend, CI job or script, sends POST /api/v1/responses with a pat_ token to the UHP API in the server pod and reads SSE events back. The server pod, a Deployment, holds the UHP API, which serves harnesses, models and responses, picks the runner of a turn and turns runner events into UHP events with sequence numbers and a terminal event; the runner registry, which holds one WebSocket per runner at /uhp/runner, sends turn.start and turn.cancel and receives turn.event and turn.ended, acks events and replays them after a reconnect; the tool router, which runs each tool.call against the turn's sandbox, files, exec, app and browser, counts steps against max_step and keeps one result per call_id; the existing placement and forward code, which finds the worker pod of the workspace; and the turn sweeper, which every 30 seconds fails a turn whose runner has been gone for 60 seconds. The server pod keeps rows in Postgres, runners, uhp_harnesses, uhp_responses and uhp_sessions with runner_id and native_ref, and keys in Redis, uhp:runner, the uhp:frames channel, uhp:events streams, uhp:idem, uhp:turn and uhp:call. A runner machine, a developer laptop or build box, of which there are many, runs the code-harness-runner process: the runner, which opens the WebSocket to the runner registry with an rnr_ token, spawns one CLI per turn, turns CLI output into runner events and keeps events until they are acked; and the MCP proxy on 127.0.0.1, with a bearer token per turn, which lists the turn's tools and turns MCP tools/call into tool.call frames. The agent CLI, claude or codex, runs one process per turn in an empty scratch directory with its built-in file and shell tools off and one MCP server, sandbox, which is the MCP proxy. The CLI reads and writes its native session files, under ~/.claude/projects and ~/.codex/sessions, and uses the machine's own Claude or OpenAI login. A dotted link joins the native session files to uhp_sessions.native_ref in Postgres: the same CLI session, named in both places. The tool router, through placement and forward, calls the internal API of the worker pod over mTLS; the worker pod runs the sandbox with the workspace's files, exec, launch, logs and the app on localhost, and Chromium with one tab per browser session, which opens the app on localhost.">
+              <svg class="c4" viewBox="0 0 1160 960" role="img" aria-label="Containers of the UHP server. A UHP client, a product backend, CI job or script, sends POST /api/v1/responses with a pat_ token to the UHP API in the server pod and reads SSE events back. The server pod, a Deployment, holds the UHP API, which serves harnesses, models and responses, picks the runner of a turn and turns runner events into UHP events with sequence numbers and a terminal event; the runner registry, which holds one WebSocket per runner at /uhp/runner, sends turn.start and turn.cancel and receives turn.event and turn.ended, acks events and replays them after a reconnect; the MCP server at /mcp/sandboxes/&lt;workspace id&gt;, which runs the sandbox tools, files, exec, app and browser, for an API token or a temporary token issued for that workspace, and counts steps against max_step; the existing placement and forward code, which finds the worker pod of the workspace; and the turn sweeper, which every 30 seconds fails a turn whose runner has been gone for 60 seconds. The server pod keeps rows in Postgres, runners, uhp_harnesses, uhp_responses and uhp_sessions with runner_id and native_ref, and keys in Redis, uhp:runner, the uhp:frames channel, uhp:events streams, uhp:idem and uhp:turn. A runner machine, a developer laptop or build box, of which there are many, runs the code-harness-runner process: the runner, which opens the WebSocket to the runner registry with an rnr_ token, writes each turn's mcp.json, spawns one CLI per turn, turns CLI output into runner events and keeps events until they are acked. The agent CLI, claude or codex, runs one process per turn in an empty scratch directory with its own tools, minus the harness's disabledTools, and the turn's MCP servers: sandbox, which it calls on the server's MCP server with the turn's temporary token, and the harness's remote ones. The CLI reads and writes its native session files, under ~/.claude/projects and ~/.codex/sessions, and uses the machine's own Claude or OpenAI login. A dotted link joins the native session files to uhp_sessions.native_ref in Postgres: the same CLI session, named in both places. The MCP server, through placement and forward, calls the internal API of the worker pod over mTLS; the worker pod runs the sandbox with the workspace's files, exec, launch, logs and the app on localhost, and Chromium with one tab per browser session, which opens the app on localhost.">
                 <defs>
                   <marker id="uo-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                     <path d="M0 0L10 5L0 10z" class="arrowhead"/>
@@ -54,14 +54,13 @@
                 <text class="on-dark type" x="200" y="249" text-anchor="middle">uhp_responses</text>
                 <text class="on-dark type" x="200" y="266" text-anchor="middle">uhp_sessions: runner_id · native_ref</text>
 
-                <rect class="external" x="60" y="306" width="280" height="150" rx="8"/>
+                <rect class="external" x="60" y="306" width="280" height="134" rx="8"/>
                 <text class="on-dark name" x="200" y="330" text-anchor="middle">Redis</text>
                 <text class="on-dark type" x="200" y="347" text-anchor="middle">[external service]</text>
                 <text class="on-dark type" x="200" y="372" text-anchor="middle">uhp:runner:&lt;id&gt; → pod · connection · slots</text>
                 <text class="on-dark type" x="200" y="388" text-anchor="middle">uhp:frames → frames (pub/sub)</text>
                 <text class="on-dark type" x="200" y="404" text-anchor="middle">uhp:events:&lt;resp&gt; → UHP events</text>
                 <text class="on-dark type" x="200" y="420" text-anchor="middle">uhp:idem · uhp:turn</text>
-                <text class="on-dark type" x="200" y="436" text-anchor="middle">uhp:call:&lt;call_id&gt; → tool result</text>
 
                 <rect class="boundary" x="360" y="110" width="780" height="330" rx="10"/>
                 <text class="label name" x="1000" y="134" text-anchor="middle">server pod</text>
@@ -94,13 +93,10 @@
                 <text class="on-light type" x="1005" y="232" text-anchor="middle">runner gone 60 s → turn failed</text>
 
                 <rect class="component" x="640" y="326" width="220" height="94" rx="8"/>
-                <text class="on-light name" x="750" y="350" text-anchor="middle">tool router</text>
-                <text class="on-light type" x="750" y="367" text-anchor="middle">[component · sandbox tools]</text>
+                <text class="on-light name" x="750" y="350" text-anchor="middle">MCP server</text>
+                <text class="on-light type" x="750" y="367" text-anchor="middle">[component · /mcp/sandboxes/&lt;id&gt;]</text>
                 <text class="on-light type" x="750" y="390" text-anchor="middle">files · exec · app · browser</text>
-                <text class="on-light type" x="750" y="406" text-anchor="middle">steps · one result per call_id</text>
-
-                <path class="edge" d="M560 296V373H638" marker-end="url(#uo-arrow)"/>
-                <text class="edge-label" x="568" y="365">tool.call</text>
+                <text class="on-light type" x="750" y="406" text-anchor="middle">pat_ or temporary token · steps</text>
 
                 <rect class="component" x="890" y="326" width="230" height="94" rx="8"/>
                 <text class="on-light name" x="1005" y="350" text-anchor="middle">placement + forward</text>
@@ -116,19 +112,12 @@
                 <rect class="group" x="74" y="504" width="512" height="146" rx="8"/>
                 <text class="label name" x="572" y="642" text-anchor="end">code-harness-runner process</text>
 
-                <rect class="component" x="88" y="516" width="240" height="110" rx="6"/>
-                <text class="on-light name" x="208" y="538" text-anchor="middle">runner</text>
-                <text class="on-light type" x="208" y="555" text-anchor="middle">[component · outbound WS]</text>
-                <text class="on-light type" x="208" y="578" text-anchor="middle">spawns one CLI per turn</text>
-                <text class="on-light type" x="208" y="594" text-anchor="middle">CLI output → runner events</text>
-                <text class="on-light type" x="208" y="610" text-anchor="middle">keeps events until acked</text>
-
-                <rect class="component" x="338" y="516" width="234" height="110" rx="6"/>
-                <text class="on-light name" x="455" y="538" text-anchor="middle">MCP proxy</text>
-                <text class="on-light type" x="455" y="555" text-anchor="middle">[component · 127.0.0.1:&lt;port&gt;/mcp]</text>
-                <text class="on-light type" x="455" y="578" text-anchor="middle">a bearer token per turn</text>
-                <text class="on-light type" x="455" y="594" text-anchor="middle">lists the turn's tools</text>
-                <text class="on-light type" x="455" y="610" text-anchor="middle">tools/call → tool.call</text>
+                <rect class="component" x="88" y="516" width="484" height="110" rx="6"/>
+                <text class="on-light name" x="330" y="538" text-anchor="middle">runner</text>
+                <text class="on-light type" x="330" y="555" text-anchor="middle">[component · outbound WS]</text>
+                <text class="on-light type" x="330" y="578" text-anchor="middle">writes the turn's mcp.json · spawns one CLI per turn</text>
+                <text class="on-light type" x="330" y="594" text-anchor="middle">CLI output → runner events</text>
+                <text class="on-light type" x="330" y="610" text-anchor="middle">keeps events until acked</text>
 
                 <path class="edge" d="M260 516V470H485V298" marker-end="url(#uo-arrow)"/>
                 <text class="edge-label" x="493" y="400">WebSocket · rnr_ token</text>
@@ -138,12 +127,12 @@
                 <rect class="component" x="88" y="680" width="484" height="84" rx="6"/>
                 <text class="on-light name" x="330" y="704" text-anchor="middle">agent CLI · claude or codex</text>
                 <text class="on-light type" x="330" y="721" text-anchor="middle">[process on the host · one per turn · cwd: an empty scratch directory]</text>
-                <text class="on-light type" x="330" y="746" text-anchor="middle">built-in file and shell tools off · one MCP server: sandbox</text>
+                <text class="on-light type" x="330" y="746" text-anchor="middle">own tools minus disabledTools · MCP: sandbox and remote</text>
 
                 <line class="edge" x1="170" y1="626" x2="170" y2="678" marker-end="url(#uo-arrow)"/>
                 <text class="edge-label" x="178" y="666">spawn · stdin · stdout</text>
-                <line class="edge" x1="360" y1="680" x2="360" y2="628" marker-end="url(#uo-arrow)"/>
-                <text class="edge-label" x="368" y="666">MCP tools/call</text>
+                <path class="edge" d="M572 740H616V400H638" marker-end="url(#uo-arrow)"/>
+                <text class="edge-label" x="630" y="600" text-anchor="middle" transform="rotate(-90 630 600)">MCP · temporary token</text>
 
                 <rect class="external" x="88" y="800" width="290" height="80" rx="8"/>
                 <text class="on-dark name" x="233" y="822" text-anchor="middle">native session</text>
@@ -195,7 +184,7 @@
                 <line class="edge" x1="900" y1="690" x2="882" y2="690" marker-end="url(#uo-arrow)"/>
               </svg>
             </div>
-            <figcaption>The UHP API, runner registry and tool router run in every server pod. A runner machine holds the CLI, its native session and its login; the sandbox and Chromium stay on the worker pods.</figcaption>
+            <figcaption>The UHP API, runner registry and MCP server run in every server pod. A runner machine holds the CLI, its native session and its login; the sandbox and Chromium stay on the worker pods.</figcaption>
           </figure>
 
           <table>
@@ -205,11 +194,10 @@
             <tbody>
               <tr><td>UHP API</td><td>server pod</td><td>Serves <code>/api/v1</code>. Stores harnesses, sessions and responses, picks a runner for each turn, sends it <code>turn.start</code>, and turns the runner's events into UHP events.</td></tr>
               <tr><td>Runner registry</td><td>server pod</td><td>Accepts runner sockets at <code>/uhp/runner</code>, keeps <code>uhp:runner:&lt;id&gt;</code> live, and sends on each runner's socket the frames any pod publishes for it on <code>uhp:frames</code>.</td></tr>
-              <tr><td>Tool router</td><td>server pod</td><td>Runs each <code>tool.call</code> against the turn's workspace and browser session, through the same services and worker calls as <code>/api/v1</code>, and counts the turn's steps.</td></tr>
+              <tr><td>MCP server</td><td>server pod</td><td>Serves <code>POST /mcp/sandboxes/&lt;workspace id&gt;</code>: the sandbox tools of that workspace, for an API token or a temporary token issued for it, through the same services and worker calls as <code>/api/v1</code>.</td></tr>
               <tr><td>Turn sweeper</td><td>server pod</td><td>Every 30 s, on the pod holding <code>uhp:sweeper</code>, fails each <code>in_progress</code> response whose runner has had no <code>uhp:runner:&lt;id&gt;</code> key for <code>UHP_RUNNER_GRACE_MS</code>.</td></tr>
-              <tr><td>Runner</td><td>runner machine</td><td><code>code-harness-runner</code>. Opens the socket, runs one CLI process per turn up to its slots, sends the CLI's output as runner events.</td></tr>
-              <tr><td>MCP proxy</td><td>runner machine, inside the runner</td><td>A Streamable HTTP MCP server on <code>127.0.0.1</code>, serving the path of the turn's <code>sandbox</code> MCP entry. Lists the tools <code>turn.start</code> carried and sends each call to the server as <code>tool.call</code>.</td></tr>
-              <tr><td>Agent CLI</td><td>runner machine</td><td><code>claude</code> or <code>codex</code>, run by the runner with its own tools off and the MCP proxy as its only MCP server.</td></tr>
+              <tr><td>Runner</td><td>runner machine</td><td><code>code-harness-runner</code>. Opens the socket, runs one CLI process per turn up to its slots with the turn's MCP servers in its <code>mcp.json</code>, sends the CLI's output as runner events.</td></tr>
+              <tr><td>Agent CLI</td><td>runner machine</td><td><code>claude</code> or <code>codex</code>, run by the runner with its own tools minus the harness's <code>disabledTools</code>, and the turn's MCP servers: the hosted sandbox on the server's MCP server, and the harness's remote ones.</td></tr>
             </tbody>
           </table>
         </section>
@@ -277,7 +265,7 @@
           <h2>A task, end to end</h2>
           <figure>
             <div class="diagram">
-              <svg class="c4" viewBox="0 0 1080 1000" role="img" aria-label="Sequence of one streaming task between the client, a server pod, the runner, the agent CLI and the worker pod. 1, the client sends POST /api/v1/responses with harness_id and stream true. 2, the server checks the harness, sandbox and model, picks a runner, inserts the session and response rows, refusing a session that already runs a task. 3, it streams response.created and response.in_progress to the client. 4, it sends turn.start to the runner with the input, instructions and tools. 5, the runner spawns the CLI with an MCP config pointing at its 127.0.0.1 proxy. For each tool call: 6, the CLI sends MCP tools/call, for example exec, to the proxy; 7, the runner sends tool.call with call_id, name and arguments; 8, the server calls /internal/sandbox/exec on the workspace's worker pod over mTLS; 9, the worker answers exitCode and output; 10, the server sends tool.result; 11, the runner answers the MCP call. While the CLI runs: 12, the CLI writes JSON lines on stdout, stream-json or exec --json; 13, the runner sends turn.event frames with seq numbers and normalised item events, each answered by ack; 14, the server sends UHP events with sequence_number to the client and appends them to uhp:events. 15, the CLI writes its result and exits. 16, the runner sends turn.ended with outcome, usage and model. 17, the server stores the response and frees the runner slot. 18, the server sends response.completed with the full response.">
+              <svg class="c4" viewBox="0 0 1080 1000" role="img" aria-label="Sequence of one streaming task between the client, a server pod, the runner, the agent CLI and the worker pod. 1, the client sends POST /api/v1/responses with harness_id and stream true. 2, the server checks the harness and model, picks a runner, inserts the session and response rows, refusing a session that already runs a task. 3, it streams response.created and response.in_progress to the client. 4, it sends turn.start to the runner with the input, instructions and MCP servers, the hosted sandbox's with a temporary token for the turn. 5, the runner writes mcp.json and spawns the CLI. For each sandbox tool call: 6, the CLI sends MCP tools/call, for example exec, to POST /mcp/sandboxes/&lt;workspace id&gt; on the server with the temporary token; 7, the server calls /internal/sandbox/exec on the workspace's worker pod over mTLS; 8, the worker answers exitCode and output; 9, the server answers the MCP call. While the CLI runs: 10, the CLI writes JSON lines on stdout, stream-json or exec --json; 11, the runner sends turn.event frames with seq numbers and normalised item events, each answered by ack; 12, the server sends UHP events with sequence_number to the client and appends them to uhp:events. 13, the CLI writes its result and exits. 14, the runner sends turn.ended with outcome, usage and model. 15, the server stores the response and frees the runner slot. 16, the server sends response.completed with the full response.">
                 <defs>
                   <marker id="ut-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                     <path d="M0 0L10 5L0 10z" class="arrowhead"/>
@@ -296,7 +284,7 @@
 
                 <rect class="component" x="255" y="16" width="170" height="56" rx="6"/>
                 <text class="on-light name" x="340" y="39" text-anchor="middle">Server pod</text>
-                <text class="on-light type" x="340" y="56" text-anchor="middle">[UHP API · tool router]</text>
+                <text class="on-light type" x="340" y="56" text-anchor="middle">[UHP API · MCP server]</text>
 
                 <rect class="component" x="485" y="16" width="170" height="56" rx="6"/>
                 <text class="on-light name" x="570" y="39" text-anchor="middle">Runner</text>
@@ -324,70 +312,63 @@
 
                 <line class="edge" x1="340" y1="262" x2="568" y2="262" marker-end="url(#ut-arrow)"/>
                 <text class="edge-label" x="455" y="254" text-anchor="middle"><tspan font-weight="600">4.</tspan> turn.start</text>
-                <text class="note" x="455" y="276" text-anchor="middle">input · instructions · tools</text>
+                <text class="note" x="455" y="276" text-anchor="middle">input · instructions · mcp_servers</text>
 
                 <line class="edge" x1="570" y1="312" x2="778" y2="312" marker-end="url(#ut-arrow)"/>
                 <text class="edge-label" x="675" y="304" text-anchor="middle"><tspan font-weight="600">5.</tspan> spawn</text>
-                <text class="note" x="675" y="326" text-anchor="middle">MCP → 127.0.0.1 proxy</text>
+                <text class="note" x="675" y="326" text-anchor="middle">mcp.json · temporary token</text>
 
                 <rect class="group" x="20" y="350" width="1040" height="250" rx="6"/>
-                <rect class="frame-tab" x="20" y="350" width="140" height="22" rx="4"/>
-                <text class="label name" x="30" y="365">each tool call</text>
+                <rect class="frame-tab" x="20" y="350" width="180" height="22" rx="4"/>
+                <text class="label name" x="30" y="365">each sandbox tool call</text>
 
-                <line class="edge" x1="780" y1="392" x2="572" y2="392" marker-end="url(#ut-arrow)"/>
-                <text class="edge-label" x="675" y="384" text-anchor="middle"><tspan font-weight="600">6.</tspan> tools/call exec</text>
-                <text class="note" x="675" y="406" text-anchor="middle">to the MCP proxy</text>
+                <line class="edge" x1="780" y1="410" x2="342" y2="410" marker-end="url(#ut-arrow)"/>
+                <text class="edge-label" x="560" y="402" text-anchor="middle"><tspan font-weight="600">6.</tspan> MCP tools/call exec</text>
+                <text class="note" x="560" y="424" text-anchor="middle">POST /mcp/sandboxes/&lt;ws&gt; · temporary token</text>
 
-                <line class="edge" x1="570" y1="440" x2="342" y2="440" marker-end="url(#ut-arrow)"/>
-                <text class="edge-label" x="455" y="432" text-anchor="middle"><tspan font-weight="600">7.</tspan> tool.call</text>
-                <text class="note" x="455" y="454" text-anchor="middle">call_id · name · arguments</text>
+                <line class="edge" x1="340" y1="466" x2="978" y2="466" marker-end="url(#ut-arrow)"/>
+                <text class="edge-label" x="790" y="458"><tspan font-weight="600">7.</tspan> /internal/sandbox/exec</text>
+                <text class="note" x="790" y="480">the token's workspace · mTLS</text>
 
-                <line class="edge" x1="340" y1="488" x2="978" y2="488" marker-end="url(#ut-arrow)"/>
-                <text class="edge-label" x="790" y="480"><tspan font-weight="600">8.</tspan> /internal/sandbox/exec</text>
-                <text class="note" x="790" y="502">the turn's workspace · mTLS</text>
+                <line class="edge async" x1="980" y1="516" x2="342" y2="516" marker-end="url(#ut-arrow)"/>
+                <text class="edge-label" x="790" y="508"><tspan font-weight="600">8.</tspan> exitCode · output</text>
 
-                <line class="edge async" x1="980" y1="530" x2="342" y2="530" marker-end="url(#ut-arrow)"/>
-                <text class="edge-label" x="790" y="522"><tspan font-weight="600">9.</tspan> exitCode · output</text>
-
-                <line class="edge" x1="340" y1="566" x2="568" y2="566" marker-end="url(#ut-arrow)"/>
-                <text class="edge-label" x="455" y="558" text-anchor="middle"><tspan font-weight="600">10.</tspan> tool.result</text>
-
-                <line class="edge" x1="570" y1="588" x2="778" y2="588" marker-end="url(#ut-arrow)"/>
-                <text class="edge-label" x="675" y="580" text-anchor="middle"><tspan font-weight="600">11.</tspan> MCP result</text>
+                <line class="edge async" x1="340" y1="566" x2="778" y2="566" marker-end="url(#ut-arrow)"/>
+                <text class="edge-label" x="560" y="558" text-anchor="middle"><tspan font-weight="600">9.</tspan> MCP result</text>
 
                 <rect class="group" x="20" y="620" width="1040" height="172" rx="6"/>
                 <rect class="frame-tab" x="20" y="620" width="160" height="22" rx="4"/>
                 <text class="label name" x="30" y="635">while the CLI runs</text>
 
                 <line class="edge" x1="780" y1="662" x2="572" y2="662" marker-end="url(#ut-arrow)"/>
-                <text class="edge-label" x="675" y="654" text-anchor="middle"><tspan font-weight="600">12.</tspan> stdout JSON lines</text>
+                <text class="edge-label" x="675" y="654" text-anchor="middle"><tspan font-weight="600">10.</tspan> stdout JSON lines</text>
                 <text class="note" x="675" y="676" text-anchor="middle">stream-json · exec --json</text>
 
                 <line class="edge" x1="570" y1="710" x2="342" y2="710" marker-end="url(#ut-arrow)"/>
-                <text class="edge-label" x="455" y="702" text-anchor="middle"><tspan font-weight="600">13.</tspan> turn.event</text>
+                <text class="edge-label" x="455" y="702" text-anchor="middle"><tspan font-weight="600">11.</tspan> turn.event</text>
                 <text class="note" x="455" y="724" text-anchor="middle">seq n · answered by ack n</text>
 
                 <line class="edge async" x1="340" y1="758" x2="112" y2="758" marker-end="url(#ut-arrow)"/>
-                <text class="edge-label" x="225" y="750" text-anchor="middle"><tspan font-weight="600">14.</tspan> UHP events</text>
+                <text class="edge-label" x="225" y="750" text-anchor="middle"><tspan font-weight="600">12.</tspan> UHP events</text>
                 <text class="note" x="225" y="772" text-anchor="middle">sequence_number · XADD uhp:events</text>
 
                 <line class="edge" x1="780" y1="830" x2="572" y2="830" marker-end="url(#ut-arrow)"/>
-                <text class="edge-label" x="675" y="822" text-anchor="middle"><tspan font-weight="600">15.</tspan> result line · exit</text>
+                <text class="edge-label" x="675" y="822" text-anchor="middle"><tspan font-weight="600">13.</tspan> result line · exit</text>
 
                 <line class="edge" x1="570" y1="870" x2="342" y2="870" marker-end="url(#ut-arrow)"/>
-                <text class="edge-label" x="455" y="862" text-anchor="middle"><tspan font-weight="600">16.</tspan> turn.ended</text>
+                <text class="edge-label" x="455" y="862" text-anchor="middle"><tspan font-weight="600">14.</tspan> turn.ended</text>
                 <text class="note" x="455" y="884" text-anchor="middle">outcome · usage · model</text>
 
                 <path class="edge" d="M340 908H380V932H342" marker-end="url(#ut-arrow)"/>
-                <text class="edge-label" x="388" y="918"><tspan font-weight="600">17.</tspan> store the response</text>
+                <text class="edge-label" x="388" y="918"><tspan font-weight="600">15.</tspan> store the response</text>
                 <text class="note" x="388" y="932">free the slot</text>
 
                 <line class="edge async" x1="340" y1="970" x2="112" y2="970" marker-end="url(#ut-arrow)"/>
-                <text class="edge-label" x="225" y="962" text-anchor="middle"><tspan font-weight="600">18.</tspan> response.completed</text>
+                <text class="edge-label" x="225" y="962" text-anchor="middle"><tspan font-weight="600">16.</tspan> response.completed</text>
                 <text class="note" x="225" y="984" text-anchor="middle">the full response</text>
               </svg>
             </div>
-            <figcaption>One streaming task. The runner's socket and the client's HTTP request may be on different server pods; frames to the runner go through <code>uhp:frames</code> and events through <code>uhp:events:&lt;resp&gt;</code>.</figcaption>
+            <figcaption>One streaming task. The runner's socket, the client's HTTP request and the CLI's MCP calls may be on different server pods; frames to the runner go through <code>uhp:frames</code> and events through <code>uhp:events:&lt;resp&gt;</code>.</figcaption>
           </figure>
 
           <h3>Picking a runner</h3>
@@ -407,22 +388,23 @@
 
         <section class="doc-section" id="sandbox-tools">
           <h2>Sandbox tools</h2>
-          <p>A harness's sandbox is a code-harness workspace, named by the <code>sandbox</code> entry of its <code>mcpServers</code>: <code>{ "name": "sandbox", "url": "http://localhost/sandboxes/&lt;workspace id&gt;/mcp" }</code>. Every turn of every session of the harness works in the workspace that entry names when the turn starts. A harness without the entry has no sandbox tools.</p>
-          <p>The runner recognises the name <code>sandbox</code> among the turn's <code>mcp_servers</code>. It serves the entry's path on its MCP proxy and gives the CLI that address on <code>127.0.0.1</code> with the turn's bearer token, so only the CLI of that turn can call it. It sends each call to the server as <code>tool.call</code> with the workspace id from the path, and the tool router runs it only when that id is the one the harness's <code>sandbox</code> entry names; any other answers <code>is_error: true</code>, "this harness has no access to that sandbox". A call on a workspace deleted since the harness was saved answers <code>is_error: true</code> too, and the turn goes on.</p>
-          <p>The agent's tools are the ones below, minus the harness's <code>disabledTools</code>. <code>turn.start</code> carries their names, descriptions and input schemas, the MCP proxy lists them, and the tool router runs them. Paths are relative to the workspace root and stay inside it. The agent also has its CLI's own tools, and the tools of the harness's enabled remote <code>mcpServers</code>, which the CLI reaches directly from the runner's machine; <code>disabledTools</code> turns off any of them.</p>
+          <p>A harness's sandbox is a code-harness workspace, named by the <code>sandbox</code> entry of its <code>mcpServers</code>. An entry without a <code>url</code>, or whose <code>url</code> starts with <code>&lt;PUBLIC_URL&gt;/mcp/sandboxes/</code>, is the hosted sandbox. Saving a harness that adds it creates a workspace named <code>sandbox-&lt;8 hex digits&gt;</code> and sets the <code>url</code> to <code>&lt;PUBLIC_URL&gt;/mcp/sandboxes/&lt;workspace id&gt;</code>; saving one that keeps it keeps its <code>url</code>; saving one that drops it deletes the workspace. A <code>sandbox</code> entry with any other <code>url</code> is a remote MCP server like the others. Every turn of every session of the harness works in the workspace the entry names when the turn starts. A harness without the hosted sandbox has no sandbox tools.</p>
+          <p>The server serves a workspace's sandbox tools as a stateless Streamable HTTP MCP server at <code>POST &lt;PUBLIC_URL&gt;/mcp/sandboxes/&lt;workspace id&gt;</code>; <code>GET</code> and <code>DELETE</code> answer <code>405</code>. Its bearer is an API token, or a temporary token issued for that workspace; anything else answers <code>401</code>. <code>turn.start</code> gives the hosted sandbox's entry a temporary token for the turn in its <code>Authorization</code> header, and the CLI calls the server with it from the runner's machine.</p>
+          <p>A temporary token is a JWT the token service signs with HS256 and a key derived from <code>DATA_ENCRYPTION_KEY</code>: <code>sub</code> is what it was issued for, a turn's id, <code>ws</code> the workspace it opens, and <code>exp</code> the end of the lifetime it was issued for: a turn's token lasts the turn's time budget, the harness's <code>timeoutSeconds</code> or else <code>UHP_DEFAULT_TIMEOUT_SECONDS</code>. A token with a bad signature, past its <code>exp</code>, or whose <code>ws</code> is another workspace is refused. The server stores no temporary token.</p>
+          <p>The hosted sandbox's tools are the first nine below. Paths are relative to the workspace root and stay inside it. The agent also has its CLI's own tools, minus the harness's <code>disabledTools</code>, and the tools of the harness's enabled remote <code>mcpServers</code>, which the CLI reaches directly from the runner's machine.</p>
           <table>
             <thead>
               <tr><th>Tool</th><th>Input</th><th>Runs</th><th>Result</th></tr>
             </thead>
             <tbody>
-              <tr><td><code>list_files</code></td><td><code>path?</code></td><td>The workspace's file tree, as <code>GET /api/v1/workspaces/{id}/tree</code></td><td>One path per line</td></tr>
-              <tr><td><code>read_file</code></td><td><code>path</code>, <code>offset?</code>, <code>limit?</code></td><td>As <code>GET …/files/{path}</code></td><td>Numbered lines and the file's line count</td></tr>
+              <tr><td><code>list_files</code></td><td><code>path?</code>, <code>limit?</code> (default 1000)</td><td>The workspace's file tree, as <code>GET /api/v1/workspaces/{id}/tree</code></td><td>One path per line, at most <code>limit</code>; the last line says how many more there are</td></tr>
+              <tr><td><code>read_file</code></td><td><code>path</code>, <code>offset?</code> (default 0), <code>limit?</code> (default 2000)</td><td>As <code>GET …/files/{path}</code>; a binary file is refused</td><td>Numbered lines from <code>offset</code>, then the file's line count and where to read on</td></tr>
               <tr><td><code>write_file</code></td><td><code>path</code>, <code>content</code></td><td>As <code>PUT …/files/{path}</code>; folders are made</td><td>The bytes written</td></tr>
               <tr><td><code>edit_file</code></td><td><code>path</code>, <code>search</code>, <code>replace</code></td><td>As <code>PATCH …/files/{path}</code>; <code>search</code> must occur once</td><td>Done, or an error naming the count</td></tr>
               <tr><td><code>delete_file</code></td><td><code>path</code></td><td>As <code>DELETE …/files/{path}</code></td><td>Done</td></tr>
               <tr><td><code>exec</code></td><td><code>command</code>, <code>timeout_ms?</code> (≤ 240000), <code>env?</code></td><td><code>/internal/sandbox/exec</code> on the workspace's worker pod</td><td>Exit code, output, timed out</td></tr>
               <tr><td><code>launch_app</code></td><td><code>command</code>, <code>port</code>, <code>env?</code></td><td><code>/internal/sandbox/launch</code></td><td>The app's URL for a person</td></tr>
-              <tr><td><code>app_logs</code></td><td><code>tail?</code></td><td>As <code>GET …/sandbox/logs</code></td><td>The last lines</td></tr>
+              <tr><td><code>app_logs</code></td><td><code>tail?</code> (default 200)</td><td>As <code>GET …/sandbox/logs</code></td><td>The last lines</td></tr>
               <tr><td><code>stop_app</code></td><td>—</td><td><code>/internal/sandbox/stop</code></td><td>Done</td></tr>
               <tr><td><code>browser_navigate</code></td><td><code>url</code>, <code>until?</code></td><td><code>/internal/chromium/navigate</code> on the session's browser</td><td>Title, URL, text, refs, status, error</td></tr>
               <tr><td><code>browser_read</code></td><td><code>max_chars?</code>, <code>wait_for?</code></td><td><code>/internal/chromium/read</code></td><td>Title, URL, text, refs</td></tr>
@@ -431,14 +413,13 @@
               <tr><td><code>browser_screenshot</code></td><td>—</td><td><code>/internal/chromium/screenshot</code></td><td>A PNG image</td></tr>
             </tbody>
           </table>
-          <p>A text result longer than <code>UHP_TOOL_OUTPUT_MAX_CHARS</code> is cut, and its last line says how many characters were left out. A tool that fails answers <code>is_error: true</code> with the reason; the turn goes on. <code>exec</code> and <code>launch_app</code> are recorded in <code>sandbox_activities</code> and the browser tools in <code>browser_activities</code>, as calls through <code>/api/v1</code> are.</p>
+          <p>A tool that fails answers <code>isError: true</code> with the reason, or "The tool failed." for an unexpected error, which the server logs; the turn goes on. A tool on a workspace deleted since the harness was saved fails the same way. <code>exec</code> and <code>launch_app</code> are recorded in <code>sandbox_activities</code> and the browser tools in <code>browser_activities</code>, as calls through <code>/api/v1</code> are.</p>
 
           <h3>The session's browser</h3>
           <p>The first browser tool call of a session opens a browser session bound to the sandbox's workspace, on the workspace's worker pod, and stores its id on the session; a session whose browser session belongs to another workspace than the turn's gets a new one. Later turns use the same one, so <code>http://localhost:&lt;port&gt;</code> opens the app that <code>launch_app</code> started.</p>
 
           <h3>What the agent is told</h3>
-          <p>Before each turn the server writes the harness's enabled skills into the sandbox's workspace at <code>.uhp/skills/&lt;name&gt;/</code>, replacing that folder, so <code>read_file</code> reads them and <code>exec</code> runs their scripts.</p>
-          <p>The instructions of a turn are, in order: a fixed sandbox note; the skills, each as its name, the <code>description</code> from its <code>SKILL.md</code> and its <code>SKILL.md</code> path; the harness's <code>systemPrompt</code>, then the request's <code>instructions</code> and any <code>system</code> or <code>developer</code> messages in <code>input</code>. The sandbox note says that the project's files are in the sandbox and reached only through the sandbox tools, that <code>exec</code> is the shell, that paths are relative to the workspace root, that an app started with <code>launch_app</code> on a port is at <code>http://localhost:&lt;port&gt;</code> for the browser tools, and that the local working directory is empty scratch space.</p>
+          <p>The instructions of a turn are, in order: the harness's <code>systemPrompt</code>, the request's <code>instructions</code>, then any <code>system</code> or <code>developer</code> messages in <code>input</code>.</p>
         </section>
 
         <section class="doc-section" id="streaming">
@@ -479,7 +460,7 @@
               <tr><th>Budget</th><th>Enforced by</th></tr>
             </thead>
             <tbody>
-              <tr><td><code>max_step</code></td><td>The tool router counts each new <code>call_id</code> of the turn in <code>uhp:turn:&lt;resp&gt;</code>. The call past the budget is not run: it answers <code>is_error: true</code>, "the step budget of N tool calls is spent", and the server sends <code>turn.cancel</code> with <code>reason: "max_steps"</code>.</td></tr>
+              <tr><td><code>max_step</code></td><td>The MCP server counts each <code>tools/call</code> made with the turn's temporary token in <code>uhp:turn:&lt;resp&gt;</code>. The call past the budget is not run: it answers <code>isError: true</code>, "the step budget of N tool calls is spent", and the server sends <code>turn.cancel</code> with <code>reason: "max_steps"</code>.</td></tr>
               <tr><td><code>timeout_seconds</code></td><td>The pod holding the runner's socket arms a timer at <code>created_at + timeout_seconds</code>, again on whichever pod the runner reconnects to; when it fires it sends <code>turn.cancel</code> with <code>reason: "timeout"</code>.</td></tr>
             </tbody>
           </table>
@@ -508,17 +489,17 @@
 
           <figure>
             <div class="diagram">
-              <svg class="c4" viewBox="0 0 1000 990" role="img" aria-label="Sequence of a runner's connection, heartbeat and reconnect between the runner, server pod A, Redis and server pod B. Connect: 1, the runner sends GET /uhp/runner with Upgrade websocket, Bearer rnr_ token and subprotocol uhp-runner.1 to pod A. 2, the runner sends hello with its bases, models, slots and active turns. 3, pod A writes HSET uhp:runner:id with pod A and the socket's connectionId, expiring in 30 seconds. 4, pod A answers welcome with the runner id and resume points. Every 10 seconds: 5, pod A sends a WebSocket ping and the runner answers pong; 6, pod A renews uhp:runner:id for 30 seconds. Pod A goes away during a turn: 7, the runner keeps the CLI running, buffers its events and holds its tool calls. 8, the runner connects to pod B with GET /uhp/runner and hello, retrying after 1 second and doubling up to 30 seconds. 9, pod B writes HSET uhp:runner:id with pod B. 10, pod B answers welcome with each turn's resume point, the last acked seq. 11, the runner sends the turn events after the acked seq and sends any held tool.call again with the same call_id. 12, pod B reads uhp:call:call_id; a stored result is sent back and the tool is not run again. Runner gone for 60 seconds: 13, the turn sweeper on pod B finds no uhp:runner:id key, and fails the turn with reason interrupted.">
+              <svg class="c4" viewBox="0 0 1000 918" role="img" aria-label="Sequence of a runner's connection, heartbeat and reconnect between the runner, server pod A, Redis and server pod B. Connect: 1, the runner sends GET /uhp/runner with Upgrade websocket, Bearer rnr_ token and subprotocol uhp-runner.1 to pod A. 2, the runner sends hello with its bases, models, slots and active turns. 3, pod A writes HSET uhp:runner:id with pod A and the socket's connectionId, expiring in 30 seconds. 4, pod A answers welcome with the runner id and resume points. Every 10 seconds: 5, pod A sends a WebSocket ping and the runner answers pong; 6, pod A renews uhp:runner:id for 30 seconds. Pod A goes away during a turn: 7, the runner keeps the CLI running and buffers its events. 8, the runner connects to pod B with GET /uhp/runner and hello, retrying after 1 second and doubling up to 30 seconds. 9, pod B writes HSET uhp:runner:id with pod B. 10, pod B answers welcome with each turn's resume point, the last acked seq. 11, the runner sends the turn events after the acked seq. Runner gone for 60 seconds: 12, the turn sweeper on pod B finds no uhp:runner:id key, and fails the turn with reason interrupted.">
                 <defs>
                   <marker id="ur-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                     <path d="M0 0L10 5L0 10z" class="arrowhead"/>
                   </marker>
                 </defs>
 
-                <line class="lifeline" x1="130" y1="72" x2="130" y2="980"/>
-                <line class="lifeline" x1="380" y1="72" x2="380" y2="980"/>
-                <line class="lifeline" x1="620" y1="72" x2="620" y2="980"/>
-                <line class="lifeline" x1="860" y1="72" x2="860" y2="980"/>
+                <line class="lifeline" x1="130" y1="72" x2="130" y2="908"/>
+                <line class="lifeline" x1="380" y1="72" x2="380" y2="908"/>
+                <line class="lifeline" x1="620" y1="72" x2="620" y2="908"/>
+                <line class="lifeline" x1="860" y1="72" x2="860" y2="908"/>
 
                 <rect class="component" x="45" y="16" width="170" height="56" rx="6"/>
                 <text class="on-light name" x="130" y="39" text-anchor="middle">Runner</text>
@@ -530,7 +511,7 @@
 
                 <rect class="external" x="535" y="16" width="170" height="56" rx="8"/>
                 <text class="on-dark name" x="620" y="39" text-anchor="middle">Redis</text>
-                <text class="on-dark type" x="620" y="56" text-anchor="middle">[uhp:runner · uhp:call]</text>
+                <text class="on-dark type" x="620" y="56" text-anchor="middle">[uhp:runner]</text>
 
                 <rect class="component" x="775" y="16" width="170" height="56" rx="6"/>
                 <text class="on-light name" x="860" y="39" text-anchor="middle">Server pod B</text>
@@ -567,13 +548,13 @@
                 <text class="edge-label" x="500" y="412" text-anchor="middle"><tspan font-weight="600">6.</tspan> PEXPIRE 30 s</text>
                 <text class="note" x="500" y="434" text-anchor="middle">running · slots</text>
 
-                <rect class="group" x="20" y="464" width="960" height="372" rx="6"/>
+                <rect class="group" x="20" y="464" width="960" height="300" rx="6"/>
                 <rect class="frame-tab" x="20" y="464" width="240" height="22" rx="4"/>
                 <text class="label name" x="30" y="479">pod A goes away during a turn</text>
 
                 <path class="edge" d="M130 508H170V532H132" marker-end="url(#ur-arrow)"/>
                 <text class="edge-label" x="178" y="518"><tspan font-weight="600">7.</tspan> the CLI keeps running</text>
-                <text class="note" x="178" y="532">events buffered · tool calls held</text>
+                <text class="note" x="178" y="532">events buffered</text>
 
                 <line class="edge" x1="130" y1="580" x2="858" y2="580" marker-end="url(#ur-arrow)"/>
                 <text class="edge-label" x="400" y="572"><tspan font-weight="600">8.</tspan> GET /uhp/runner · hello</text>
@@ -589,23 +570,17 @@
 
                 <line class="edge" x1="130" y1="732" x2="858" y2="732" marker-end="url(#ur-arrow)"/>
                 <text class="edge-label" x="400" y="724"><tspan font-weight="600">11.</tspan> turn.event after acked seq</text>
-                <text class="note" x="400" y="746">tool.call again, same call_id</text>
 
-                <line class="edge" x1="860" y1="790" x2="622" y2="790" marker-end="url(#ur-arrow)"/>
-                <text class="edge-label" x="740" y="782" text-anchor="middle"><tspan font-weight="600">12.</tspan> GET uhp:call:&lt;call_id&gt;</text>
-                <text class="note" x="740" y="804" text-anchor="middle">a stored result goes back</text>
-                <text class="note" x="740" y="818" text-anchor="middle">the tool is not run again</text>
+                <rect class="group" x="20" y="784" width="960" height="112" rx="6"/>
+                <rect class="frame-tab" x="20" y="784" width="200" height="22" rx="4"/>
+                <text class="label name" x="30" y="799">runner gone for 60 s</text>
 
-                <rect class="group" x="20" y="856" width="960" height="112" rx="6"/>
-                <rect class="frame-tab" x="20" y="856" width="200" height="22" rx="4"/>
-                <text class="label name" x="30" y="871">runner gone for 60 s</text>
-
-                <line class="edge" x1="860" y1="912" x2="622" y2="912" marker-end="url(#ur-arrow)"/>
-                <text class="edge-label" x="740" y="904" text-anchor="middle"><tspan font-weight="600">13.</tspan> sweeper: no uhp:runner:&lt;id&gt;</text>
-                <text class="note" x="740" y="926" text-anchor="middle">turn failed · reason interrupted</text>
+                <line class="edge" x1="860" y1="840" x2="622" y2="840" marker-end="url(#ur-arrow)"/>
+                <text class="edge-label" x="740" y="832" text-anchor="middle"><tspan font-weight="600">12.</tspan> sweeper: no uhp:runner:&lt;id&gt;</text>
+                <text class="note" x="740" y="854" text-anchor="middle">turn failed · reason interrupted</text>
               </svg>
             </div>
-            <figcaption>A runner's socket can land on any server pod. Its turns go on across a reconnect; the server drops events it already has and doesn't run a tool call twice.</figcaption>
+            <figcaption>A runner's socket can land on any server pod. Its turns go on across a reconnect; the server drops events it already has.</figcaption>
           </figure>
 
           <h3>Runner → server</h3>
@@ -618,7 +593,6 @@
               <tr><td><code>status</code></td><td><code>bases</code>, <code>slots</code></td><td>When a base's version or readiness changes; the runner checks every 5 min</td></tr>
               <tr><td><code>turn.accepted</code></td><td><code>turn_id</code></td><td>Once the CLI is spawned</td></tr>
               <tr><td><code>turn.event</code></td><td><code>turn_id</code>, <code>seq</code>, <code>event</code></td><td>Each runner event, <code>seq</code> from 0</td></tr>
-              <tr><td><code>tool.call</code></td><td><code>turn_id</code>, <code>call_id</code>, <code>sandbox_id</code> (the workspace id of the path called), <code>name</code>, <code>arguments</code></td><td>Each MCP <code>tools/call</code></td></tr>
               <tr><td><code>turn.ended</code></td><td><code>turn_id</code>, <code>seq</code>, <code>outcome</code>, <code>error?</code>, <code>usage?</code>, <code>model?</code></td><td>When the CLI exits; <code>seq</code> is the next after the last event</td></tr>
             </tbody>
           </table>
@@ -634,13 +608,10 @@
 { "type": "turn.event", "turn_id": "resp_9f3a…", "seq": 7,
   "event": { "kind": "text.delta", "index": 2, "delta": "Added /he" } }
 
-{ "type": "tool.call", "turn_id": "resp_9f3a…", "call_id": "toolu_01AbC…", "name": "exec",
-  "arguments": { "command": "bun test", "timeout_ms": 120000 } }
-
 { "type": "turn.ended", "turn_id": "resp_9f3a…", "seq": 58, "outcome": "completed",
   "model": "claude-sonnet-5-5",
   "usage": { "input_tokens": 18230, "output_tokens": 912, "total_tokens": 19142 } }</code></pre>
-          <p><code>outcome</code> is <code>completed</code>, <code>failed</code> (with <code>error: { "code": "harness_error" | "provider_error", "message" }</code>) or <code>stopped</code> (the runner ended the CLI on <code>turn.cancel</code>). <code>call_id</code> is the CLI's own id for the call; the MCP proxy makes one when the CLI gives none.</p>
+          <p><code>outcome</code> is <code>completed</code>, <code>failed</code> (with <code>error: { "code": "harness_error" | "provider_error", "message" }</code>) or <code>stopped</code> (the runner ended the CLI on <code>turn.cancel</code>).</p>
 
           <h3>Runner events</h3>
           <table>
@@ -663,9 +634,8 @@
             </thead>
             <tbody>
               <tr><td><code>welcome</code></td><td><code>runner_id</code>, <code>name</code>, <code>resume</code>: <code>[{ turn_id, acked_seq }]</code>, <code>cancel</code>: <code>[turn_id]</code></td><td>Answer to <code>hello</code>. <code>cancel</code> lists active turns the server no longer runs.</td></tr>
-              <tr><td><code>turn.start</code></td><td><code>turn_id</code>, <code>session_id</code>, <code>base</code>, <code>model</code>, <code>native_ref</code>, <code>history</code>, <code>instructions</code>, <code>input</code>, <code>tools</code>, <code>mcp_servers</code>, <code>disabled_tools</code></td><td>A turn for this runner</td></tr>
+              <tr><td><code>turn.start</code></td><td><code>turn_id</code>, <code>session_id</code>, <code>base</code>, <code>model</code>, <code>native_ref</code>, <code>history</code>, <code>instructions</code>, <code>input</code>, <code>mcp_servers</code>, <code>disabled_tools</code></td><td>A turn for this runner</td></tr>
               <tr><td><code>turn.cancel</code></td><td><code>turn_id</code>, <code>reason</code>: <code>cancelled</code>, <code>max_steps</code> or <code>timeout</code></td><td>Stop the turn's CLI</td></tr>
-              <tr><td><code>tool.result</code></td><td><code>call_id</code>, <code>content</code>, <code>is_error</code></td><td>Answer to <code>tool.call</code></td></tr>
               <tr><td><code>ack</code></td><td><code>turn_id</code>, <code>seq</code></td><td>After the event with <code>seq</code> is stored; the runner drops events up to it</td></tr>
             </tbody>
           </table>
@@ -676,25 +646,16 @@
   "model": "claude-sonnet-5-5",
   "native_ref": null,
   "history": null,
-  "instructions": "Your project is in a code-harness sandbox. …",
+  "instructions": "Use bun.",
   "input": "Add a /health route that answers {\"ok\":true}, …",
-  "tools": [
-    { "name": "exec",
-      "description": "Run a shell command in the sandbox's workspace root. …",
-      "input_schema": { "type": "object", "required": ["command"],
-        "properties": { "command": { "type": "string" }, "timeout_ms": { "type": "integer", "maximum": 240000 },
-                        "env": { "type": "object", "additionalProperties": { "type": "string" } } } } }
-  ],
   "mcp_servers": [
-    { "name": "sandbox", "url": "http://localhost/sandboxes/7b1e4c2a-…/mcp", "transport": "http", "headers": {} },
+    { "name": "sandbox", "url": "https://harness.example.com/mcp/sandboxes/7b1e4c2a-…", "transport": "http",
+      "headers": { "Authorization": "Bearer eyJhbGciOiJIUzI1NiJ9…" } },
     { "name": "linear", "url": "https://mcp.linear.app/mcp", "transport": "http",
       "headers": { "X-Team": "web", "Authorization": "Bearer lin_api_…" } }
   ],
-  "disabled_tools": ["WebSearch"] }
-
-{ "type": "tool.result", "call_id": "toolu_01AbC…", "is_error": false,
-  "content": [ { "type": "text", "text": "exit code 0\n12 pass\n0 fail" } ] }</code></pre>
-          <p><code>native_ref</code> is <code>null</code> on a session's first turn. <code>history</code> is <code>null</code> unless the turn moved to a runner that doesn't hold the native session; then it is the session's earlier turns as <code>[{ "role": "user" | "assistant", "text" }]</code>. <code>content</code> parts are <code>{ "type": "text", "text" }</code> or <code>{ "type": "image", "data", "mime_type" }</code>, as MCP tool results. <code>mcp_servers</code> are the harness's enabled MCP servers, decrypted, with <code>auth</code> as an <code>Authorization</code> header; <code>[]</code> when it has none. The runner serves the one named <code>sandbox</code> itself, with <code>tools</code>; the CLI reaches the others directly. <code>disabled_tools</code> is the harness's <code>disabledTools</code>: the runner turns off the CLI's own tools among them when it starts the CLI, and the sandbox tools among them are already missing from <code>tools</code>.</p>
+  "disabled_tools": ["WebSearch"] }</code></pre>
+          <p><code>native_ref</code> is <code>null</code> on a session's first turn. <code>history</code> is <code>null</code> unless the turn moved to a runner that doesn't hold the native session; then it is the session's earlier turns as <code>[{ "role": "user" | "assistant", "text" }]</code>. <code>mcp_servers</code> are the harness's enabled MCP servers, decrypted, each with its <code>transport</code> (<code>http</code> when unset) and <code>auth</code> as <code>Authorization: Bearer</code>; <code>[]</code> when it has none. The hosted sandbox's entry carries a temporary token for the turn in its <code>Authorization</code> header. The CLI reaches every server directly. <code>disabled_tools</code> is the harness's <code>disabledTools</code>: the CLI's own tools the runner turns off when it starts the CLI.</p>
 
           <h3>Connection rules</h3>
           <table>
@@ -709,8 +670,6 @@
               <tr><td>Server pod draining</td><td>Close <code>1012</code>; the runner reconnects at once.</td></tr>
               <tr><td>Reconnect</td><td>After 1 s, doubling to 30 s, with up to 20% jitter. The runner keeps its CLIs running and their unacked events in memory.</td></tr>
               <tr><td>Replayed events</td><td>An event whose <code>seq</code> is at or below the stored <code>runner_seq</code> of <code>uhp:turn:&lt;resp&gt;</code> is acked and dropped.</td></tr>
-              <tr><td>Held tool calls</td><td>The MCP proxy holds a call while the socket is down and sends it again after <code>welcome</code>. A <code>call_id</code> already in <code>uhp:call:&lt;call_id&gt;</code> gets the stored result; one still running is answered when it ends.</td></tr>
-              <tr><td>Unknown turn</td><td>A <code>tool.call</code> for a turn that is not this runner's <code>in_progress</code> turn answers <code>is_error: true</code>, "no such turn".</td></tr>
               <tr><td>Frames to a runner</td><td>A pod sending a frame to a runner publishes <code>{ runner_id, frame }</code> on <code>uhp:frames</code>. Every pod gets it; the pod holding that runner's socket sends it on, and the others drop it.</td></tr>
             </tbody>
           </table>
@@ -762,11 +721,11 @@
   --disallowedTools &lt;the harness's disabledTools&gt; … \
   --append-system-prompt "&lt;instructions&gt;" \
   &lt; &lt;turn dir&gt;/prompt.txt</code></pre>
-<pre class="schema"><code>{ "mcpServers": { "sandbox": { "type": "http", "url": "http://127.0.0.1:&lt;port&gt;/sandboxes/&lt;workspace id&gt;/mcp",
-                               "headers": { "Authorization": "Bearer &lt;turn token&gt;" } },
+<pre class="schema"><code>{ "mcpServers": { "sandbox": { "type": "http", "url": "https://harness.example.com/mcp/sandboxes/&lt;workspace id&gt;",
+                               "headers": { "Authorization": "Bearer &lt;temporary token&gt;" } },
                   "linear":  { "type": "http", "url": "https://mcp.linear.app/mcp",
                                "headers": { "X-Team": "web", "Authorization": "Bearer lin_api_…" } } } }</code></pre>
-          <p>The runner makes the <code>&lt;uuid&gt;</code> of a first turn and reports it as <code>native_ref</code>; later turns pass <code>--resume &lt;native_ref&gt;</code> in its place. Claude keeps its own tools. The harness's <code>disabledTools</code> go to <code>--disallowedTools</code>, which turns off any of Claude's own tools among them, such as <code>Bash</code> or <code>WebSearch</code>; the flag is left out when the list is empty. <code>--permission-mode bypassPermissions</code> lets the tools Claude has run without asking, since nobody is there to answer. <code>sandbox</code> is the proxy's address for the entry's path; each other entry of <code>mcp_servers</code> joins <code>mcp.json</code> with its <code>transport</code> as <code>type</code>; <code>mcp.json</code> is written with mode <code>0600</code>. Claude starts without a server it can't reach.</p>
+          <p>The runner makes the <code>&lt;uuid&gt;</code> of a first turn and reports it as <code>native_ref</code>; later turns pass <code>--resume &lt;native_ref&gt;</code> in its place. Claude keeps its own tools. The harness's <code>disabledTools</code> go to <code>--disallowedTools</code>, which turns off any of Claude's own tools among them, such as <code>Bash</code> or <code>WebSearch</code>; the flag is left out when the list is empty. <code>--permission-mode bypassPermissions</code> lets the tools Claude has run without asking, since nobody is there to answer. Each entry of <code>mcp_servers</code> joins <code>mcp.json</code> under its <code>name</code>, with its <code>transport</code> as <code>type</code>; <code>mcp.json</code> is written with mode <code>0600</code>, and <code>--strict-mcp-config</code> keeps Claude from loading any other MCP server. Claude names an MCP tool <code>mcp__&lt;server&gt;__&lt;tool&gt;</code>; the runner reports it as <code>&lt;tool&gt;</code>. Claude starts without a server it can't reach.</p>
           <table>
             <thead>
               <tr><th>stream-json line</th><th>Runner events</th></tr>
@@ -789,14 +748,12 @@
   -c approval_policy="never" \
   -c features.shell_tool=false \                 # only when disabledTools names shell
   -c web_search="disabled" \                     # only when disabledTools names web_search
-  -c mcp_servers.sandbox.url="http://127.0.0.1:&lt;port&gt;/sandboxes/&lt;workspace id&gt;/mcp" \
-  -c mcp_servers.sandbox.bearer_token_env_var="CH_TURN_TOKEN" \
   -c mcp_servers.&lt;name&gt;.url="&lt;url&gt;" \
   -c mcp_servers.&lt;name&gt;.env_http_headers.&lt;header&gt;="CH_MCP_&lt;i&gt;_&lt;j&gt;" \
   - &lt; &lt;turn dir&gt;/prompt.txt
 
 codex exec resume &lt;native_ref&gt; &lt;the same options&gt; - &lt; &lt;turn dir&gt;/prompt.txt     # later turns</code></pre>
-          <p><code>CH_TURN_TOKEN</code> in the CLI's environment holds the turn token. <code>sandbox</code> is the proxy's address for the entry's path; each other entry of the turn's <code>mcp_servers</code> adds a <code>url</code> line and, per header, an <code>env_http_headers</code> line naming the variable <code>CH_MCP_&lt;i&gt;_&lt;j&gt;</code> (server <code>i</code>, header <code>j</code>) of the CLI's environment that holds its value, so no secret is on the command line. Codex starts without a server it can't reach. The prompt file starts with the instructions, then the input. Codex keeps its own tools and runs them without asking, in the session directory. The harness's <code>disabledTools</code> turn off <code>shell</code> and <code>web_search</code> with the two marked lines; any other of Codex's tools it names has no switch, so the instructions tell the agent not to use it.</p>
+          <p>Each entry of the turn's <code>mcp_servers</code> adds a <code>url</code> line and, per header, an <code>env_http_headers</code> line naming the variable <code>CH_MCP_&lt;i&gt;_&lt;j&gt;</code> (server <code>i</code>, header <code>j</code>) of the CLI's environment that holds its value, so no secret is on the command line. Codex starts without a server it can't reach. The prompt file starts with the instructions, then the input. Codex keeps its own tools and runs them without asking, in the session directory. The harness's <code>disabledTools</code> turn off <code>shell</code> and <code>web_search</code> with the two marked lines; any other of Codex's tools it names has no switch, so the instructions tell the agent not to use it.</p>
           <table>
             <thead>
               <tr><th><code>--json</code> event</th><th>Runner events</th></tr>
@@ -827,7 +784,7 @@ codex exec resume &lt;native_ref&gt; &lt;the same options&gt; - &lt; &lt;turn di
               <tr><td><code>UHP_DEFAULT_MAX_STEP</code></td><td><code>400</code></td><td>Step budget when neither the task nor the harness sets one</td></tr>
               <tr><td><code>UHP_DEFAULT_TIMEOUT_SECONDS</code></td><td><code>7200</code></td><td>Time budget when neither the task nor the harness sets one</td></tr>
               <tr><td><code>UHP_EVENTS_TTL_SECONDS</code></td><td><code>3600</code></td><td>How long a finished turn's events can be followed</td></tr>
-              <tr><td><code>UHP_TOOL_OUTPUT_MAX_CHARS</code></td><td><code>50000</code></td><td>Longest text a tool result carries</td></tr>
+              <tr><td><code>PUBLIC_URL</code></td><td><code>http://localhost:3000</code></td><td>The server's URL as runner machines reach it; the hosted sandbox's <code>url</code> starts with it</td></tr>
             </tbody>
           </table>
         </section>
@@ -840,11 +797,11 @@ codex exec resume &lt;native_ref&gt; &lt;the same options&gt; - &lt; &lt;turn di
             </thead>
             <tbody>
               <tr><td>Runner tokens</td><td><code>rnr_</code> + 32 random bytes, base64url. Only the SHA-256 is stored. A runner token opens the runner socket and nothing else; a <code>pat_</code> token can't open it.</td></tr>
-              <tr><td>What a runner can reach</td><td>Tool calls of its own <code>in_progress</code> turns, which name no workspace: the server runs them on the harness's sandbox and the session's browser session. A runner never receives an API token, a workspace's <code>defaultEnv</code> or a provider credential.</td></tr>
-              <tr><td>The MCP proxy</td><td>Listens on <code>127.0.0.1</code> only, on the path of the turn's <code>sandbox</code> entry. Each turn has its own 32-byte bearer token, valid until the turn ends; a request without it answers <code>401</code>. The server runs a <code>tool.call</code> only on the workspace the turn's harness names as its sandbox, whatever path the call came from.</td></tr>
+              <tr><td>What a runner can reach</td><td>What its turns' <code>turn.start</code> carries: the harness's MCP servers, the hosted sandbox's with a temporary token that opens only that workspace, for the turn's time budget. A runner never receives an API token, a workspace's <code>defaultEnv</code> or a provider credential.</td></tr>
+              <tr><td>The sandbox MCP server</td><td><code>POST /mcp/sandboxes/&lt;workspace id&gt;</code> runs a tool only for an API token, or a temporary token whose <code>ws</code> is that workspace, signed with the server's key and not expired; anything else answers <code>401</code>. The server stores no temporary token.</td></tr>
               <tr><td>The agent on the machine</td><td>The agent has its CLI's own tools on the runner's machine, in the session directory, minus the harness's <code>disabledTools</code>; the sandbox through the sandbox tools; and the harness's remote MCP servers. A harness that should work only in the sandbox lists the CLI's file and shell tools in <code>disabledTools</code>.</td></tr>
               <tr><td>MCP server secrets</td><td>A remote server's <code>headers</code> and <code>auth</code> are stored encrypted with <code>DATA_ENCRYPTION_KEY</code>, returned only to the harness's user, and sent to the runner in <code>turn.start</code>. The runner keeps them only in the turn's <code>mcp.json</code> (mode <code>0600</code>) or the CLI's environment, both gone when the turn ends.</td></tr>
-              <tr><td>Network</td><td>The runner makes one outbound TLS connection to the server. Nothing listens on the machine beyond loopback.</td></tr>
+              <tr><td>Network</td><td>The runner makes one outbound TLS connection to the server, and the CLI calls the server's MCP server and the harness's remote ones. Nothing listens on the machine.</td></tr>
               <tr><td>Scope</td><td>Every user sees every harness, session and response, as with workspaces.</td></tr>
             </tbody>
           </table>
@@ -883,7 +840,7 @@ codex exec resume &lt;native_ref&gt; &lt;the same options&gt; - &lt; &lt;turn di
               <tr><td>Redis</td><td>—</td><td>Reads <code>uhp:runner</code> of the group's runners for model availability</td></tr>
               <tr><td>API</td><td><code>GET /api/v1/uhp</code></td><td>The discovery document</td></tr>
               <tr><td></td><td><code>GET /uhp/harnesses</code></td><td>Web page, the UHP page's Harnesses tab: every <code>uhp_harnesses</code> row without <code>deleted_at</code>, newest first, 20 a page</td></tr>
-              <tr><td></td><td><code>POST /api/v1/harnesses</code></td><td>Checks <code>base</code>, <code>defaultModel</code> against the <code>bases</code> of the group's runners, <code>disabledTools</code> against the sandbox tools, the <code>mcpServers</code> entries (the <code>sandbox</code> entry's workspace exists) and the <code>skills</code> folders; encrypts each MCP header value and <code>auth</code>; then inserts a row</td></tr>
+              <tr><td></td><td><code>POST /api/v1/harnesses</code></td><td>Checks <code>base</code>, <code>defaultModel</code> against the <code>bases</code> of the group's runners, the <code>mcpServers</code> entries and the <code>skills</code> folders; encrypts each MCP header value and <code>auth</code>; then inserts a row</td></tr>
               <tr><td></td><td><code>GET /api/v1/harnesses/{id}</code></td><td>One row, not retired</td></tr>
               <tr><td></td><td><code>PUT /api/v1/harnesses/{id}</code></td><td>Checks as create, then replaces the row's configuration and sets <code>updated_at</code></td></tr>
               <tr><td></td><td><code>DELETE /api/v1/harnesses/{id}</code></td><td>Sets <code>deleted_at</code></td></tr>
@@ -931,12 +888,13 @@ codex exec resume &lt;native_ref&gt; &lt;the same options&gt; - &lt; &lt;turn di
             <tbody>
               <tr><td>DB</td><td>—</td><td></td></tr>
               <tr><td>Redis</td><td>—</td><td></td></tr>
-              <tr><td>API</td><td><code>POST /api/v1/responses</code></td><td>Updated: works in the harness's sandbox; writes the harness's enabled skills into the workspace's <code>.uhp/skills/</code>; <code>turn.start</code> carries the tools, the sandbox note, the skills list and the <code>mcp_servers</code>, the <code>sandbox</code> entry among them</td></tr>
-              <tr><td></td><td>Frames <code>tool.call</code>, <code>tool.result</code></td><td>One tool call and its result</td></tr>
-              <tr><td>Component</td><td>tool router</td><td>Server pod holding the runner's socket. Runs <code>list_files</code>, <code>read_file</code>, <code>write_file</code>, <code>edit_file</code>, <code>delete_file</code>, <code>exec</code>, <code>launch_app</code>, <code>app_logs</code> and <code>stop_app</code> on the harness's sandbox, refusing a call whose <code>sandbox_id</code> is another workspace, through the workspaces service and the workspace's worker pod; refuses the harness's <code>disabledTools</code>; cuts long results</td></tr>
-              <tr><td></td><td>MCP proxy</td><td>Runner. A Streamable HTTP MCP server on <code>127.0.0.1</code>, one bearer token per turn; serves the path of the turn's <code>sandbox</code> MCP entry, lists the turn's tools and sends each call as <code>tool.call</code> with the path's workspace id</td></tr>
-              <tr><td></td><td>Claude adapter</td><td>Updated: <code>--strict-mcp-config --mcp-config</code> with the sandbox proxy and the turn's <code>mcp_servers</code>; tool names without the MCP prefix</td></tr>
-              <tr><td>Story</td><td colspan="2">The agent reads and edits the project's files in the harness's sandbox, runs commands and tests there, launches the app and reads its logs. A harness withholds tools with <code>disabledTools</code>, and gives the agent its remote MCP servers and skills.</td></tr>
+              <tr><td>API</td><td><code>POST /mcp/sandboxes/{id}</code></td><td>New: a stateless Streamable HTTP MCP server with <code>list_files</code>, <code>read_file</code>, <code>write_file</code>, <code>edit_file</code>, <code>delete_file</code>, <code>exec</code>, <code>launch_app</code>, <code>app_logs</code> and <code>stop_app</code> on the workspace, through the workspaces service and the workspace's worker pod, for an API token or a temporary token for that workspace; <code>GET</code> and <code>DELETE</code> answer <code>405</code></td></tr>
+              <tr><td></td><td><code>POST /api/v1/harnesses</code>, <code>PUT /api/v1/harnesses/{id}</code></td><td>Updated: a <code>sandbox</code> entry without a <code>url</code>, or with this server's sandbox <code>url</code>, is the hosted sandbox; a new one gets a new workspace and its <code>url</code>, a kept one keeps its <code>url</code>, and a dropped one's workspace is deleted</td></tr>
+              <tr><td></td><td><code>POST /api/v1/responses</code></td><td>Updated: <code>turn.start</code> carries the harness's enabled <code>mcp_servers</code>, each with <code>auth</code> as a bearer, the hosted sandbox's with a temporary token for the turn's time budget</td></tr>
+              <tr><td>Component</td><td>tokens service</td><td>Updated: issues and verifies temporary tokens, HS256 JWTs naming their subject and workspace that expire after the lifetime they are issued for, with a key derived from <code>DATA_ENCRYPTION_KEY</code></td></tr>
+              <tr><td></td><td>turn manager</td><td>Updated: writes the turn's <code>mcp.json</code> from <code>mcp_servers</code>, mode <code>0600</code></td></tr>
+              <tr><td></td><td>Claude adapter</td><td>Updated: <code>--strict-mcp-config --mcp-config</code> with the turn's <code>mcp.json</code>; tool names without Claude's <code>mcp__&lt;server&gt;__</code> prefix</td></tr>
+              <tr><td>Story</td><td colspan="2">The agent reads and edits the project's files in the harness's sandbox, runs commands and tests there, launches the app and reads its logs. A harness gives the agent its remote MCP servers. An MCP client with an API token uses a workspace's sandbox tools too. A call with an expired temporary token, or one issued for another workspace, is refused.</td></tr>
             </tbody>
           </table>
 
@@ -948,7 +906,7 @@ codex exec resume &lt;native_ref&gt; &lt;the same options&gt; - &lt; &lt;turn di
             <tbody>
               <tr><td>DB</td><td><code>uhp_sessions.browser_id</code></td><td>New column: the session's browser session</td></tr>
               <tr><td>Redis</td><td>—</td><td></td></tr>
-              <tr><td>Component</td><td>tool router</td><td>Updated: <code>browser_navigate</code>, <code>browser_read</code>, <code>browser_click</code>, <code>browser_type</code> and <code>browser_screenshot</code>; opens the session's browser session on its workspace at the first one; a screenshot is an image result</td></tr>
+              <tr><td>Component</td><td>MCP server</td><td>Updated: <code>browser_navigate</code>, <code>browser_read</code>, <code>browser_click</code>, <code>browser_type</code> and <code>browser_screenshot</code>; opens the session's browser session on its workspace at the first one; a screenshot is an image result</td></tr>
               <tr><td>Story</td><td colspan="2">The agent opens the app it launched and checks its pages. A task uses a browser session a person has logged in with.</td></tr>
             </tbody>
           </table>
@@ -960,11 +918,11 @@ codex exec resume &lt;native_ref&gt; &lt;the same options&gt; - &lt; &lt;turn di
             </thead>
             <tbody>
               <tr><td>DB</td><td><code>uhp_responses.max_step</code>, <code>timeout_seconds</code></td><td>New columns: the turn's budgets</td></tr>
-              <tr><td>Redis</td><td><code>uhp:turn:&lt;respId&gt;</code></td><td>New hash: <code>runner_id</code>; <code>steps</code>, one per new <code>call_id</code>; and <code>cancel_reason</code></td></tr>
+              <tr><td>Redis</td><td><code>uhp:turn:&lt;respId&gt;</code></td><td>New hash: <code>runner_id</code>; <code>steps</code>, one per <code>tools/call</code> with the turn's temporary token; and <code>cancel_reason</code></td></tr>
               <tr><td>API</td><td><code>POST /api/v1/responses/{id}/cancel</code></td><td>Sets <code>cancel_reason</code>, sends <code>turn.cancel</code> through <code>uhp:frames</code>, answers within 1 s with the row</td></tr>
               <tr><td></td><td><code>POST /api/v1/sessions/{id}/cancel</code></td><td>The same, for the session's <code>in_progress</code> response</td></tr>
               <tr><td></td><td>Frame <code>turn.cancel</code></td><td>Stop a turn's CLI, with its reason</td></tr>
-              <tr><td>Component</td><td>step budget</td><td>Tool router. Refuses the call past <code>max_step</code> and cancels with <code>max_steps</code></td></tr>
+              <tr><td>Component</td><td>step budget</td><td>MCP server. Refuses the call past <code>max_step</code> and cancels with <code>max_steps</code></td></tr>
               <tr><td></td><td>turn timer</td><td>Server pod holding the runner's socket. Cancels with <code>timeout</code> at <code>created_at + timeout_seconds</code></td></tr>
               <tr><td></td><td>cancel fallback</td><td>Turn recorder. Ends the turn itself 10 s after <code>turn.cancel</code> with no <code>turn.ended</code></td></tr>
               <tr><td></td><td>process stop</td><td>Runner. <code>SIGTERM</code> to the CLI's process group, <code>SIGKILL</code> 5 s later, then <code>turn.ended</code> <code>stopped</code></td></tr>
@@ -981,7 +939,7 @@ codex exec resume &lt;native_ref&gt; &lt;the same options&gt; - &lt; &lt;turn di
               <tr><td>DB</td><td>—</td><td></td></tr>
               <tr><td>Redis</td><td>—</td><td></td></tr>
               <tr><td>API</td><td>—</td><td></td></tr>
-              <tr><td>Component</td><td>Codex adapter</td><td>Runner. The <code>codex exec</code> and <code>codex exec resume</code> command lines with the harness's <code>disabledTools</code>, the MCP proxy and the turn's <code>mcp_servers</code> with their headers in the environment, the instructions in the prompt, the <code>--json</code> normaliser, the thread id as <code>native_ref</code></td></tr>
+              <tr><td>Component</td><td>Codex adapter</td><td>Runner. The <code>codex exec</code> and <code>codex exec resume</code> command lines with the harness's <code>disabledTools</code> and the turn's <code>mcp_servers</code> with their headers in the environment, the instructions in the prompt, the <code>--json</code> normaliser, the thread id as <code>native_ref</code></td></tr>
               <tr><td>Story</td><td colspan="2">Everything in features 3 to 6 runs on a <code>codex</code> harness.</td></tr>
             </tbody>
           </table>
@@ -994,17 +952,15 @@ codex exec resume &lt;native_ref&gt; &lt;the same options&gt; - &lt; &lt;turn di
             <tbody>
               <tr><td>DB</td><td><code>uhp_responses.last_sequence</code></td><td>New column: the terminal event's <code>sequence_number</code></td></tr>
               <tr><td>Redis</td><td><code>uhp:turn:&lt;respId&gt;</code></td><td>Updated: adds <code>runner_seq</code>, the last runner event stored</td></tr>
-              <tr><td></td><td><code>uhp:call:&lt;callId&gt;</code></td><td>New string: <code>pending</code>, then the <code>tool.result</code> JSON. 10 min</td></tr>
               <tr><td></td><td><code>uhp:sweeper</code></td><td>New string: the pod running the turn sweeper. 30 s</td></tr>
               <tr><td>API</td><td><code>GET /api/v1/responses/{id}?stream=true</code></td><td>Streams <code>uhp:events</code> after <code>starting_after</code> or <code>Last-Event-ID</code>; after the stream expires, the terminal event alone</td></tr>
               <tr><td></td><td><code>POST /api/v1/responses</code></td><td>Updated: <code>background: true</code> answers the <code>in_progress</code> row once <code>turn.start</code> is sent</td></tr>
               <tr><td></td><td>Frames <code>ack</code>; <code>hello.active</code>, <code>welcome.resume</code>, <code>welcome.cancel</code>; <code>turn.start.history</code></td><td>Replay after a reconnect, and a turn on a runner without the native session</td></tr>
-              <tr><td>Component</td><td>event buffer</td><td>Runner. Keeps its CLIs running and their events until acked while the socket is down, holds tool calls, sends both again after <code>welcome</code></td></tr>
+              <tr><td>Component</td><td>event buffer</td><td>Runner. Keeps its CLIs running and their events until acked while the socket is down, sends the events again after <code>welcome</code></td></tr>
               <tr><td></td><td>replay</td><td>Turn recorder. A closed socket's turns wait <code>UHP_RUNNER_GRACE_MS</code> for the runner instead of failing at once; drops events at or below <code>runner_seq</code>, numbers events on from the stream's length, rebuilds the turn's output from <code>uhp:events</code> on a new pod, arms the turn timer again</td></tr>
-              <tr><td></td><td>tool router</td><td>Updated: answers a <code>call_id</code> in <code>uhp:call</code> from it, never running it twice</td></tr>
               <tr><td></td><td>turn sweeper</td><td>Server pod holding <code>uhp:sweeper</code>. Fails <code>in_progress</code> turns whose runner is gone past <code>UHP_RUNNER_GRACE_MS</code> with <code>ch_runner_lost</code></td></tr>
               <tr><td></td><td>turn dispatcher</td><td>Updated: moves a session whose runner can't take the turn to another runner, with <code>history</code></td></tr>
-              <tr><td>Story</td><td colspan="2">A client follows a task after its connection drops, or starts it in the background and follows it. A server pod restart mid-turn loses no event and runs no tool twice. A runner that disappears fails its turn within a minute, and the session goes on on another runner. Conformance T-11.</td></tr>
+              <tr><td>Story</td><td colspan="2">A client follows a task after its connection drops, or starts it in the background and follows it. A server pod restart mid-turn loses no event. A runner that disappears fails its turn within a minute, and the session goes on on another runner. Conformance T-11.</td></tr>
             </tbody>
           </table>
 

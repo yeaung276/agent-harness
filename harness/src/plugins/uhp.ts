@@ -21,6 +21,8 @@ export const uhp = fp(
       db: app.db,
       redis: app.redis,
       dataEncryptionKey: app.config.DATA_ENCRYPTION_KEY,
+      workspaceService: app.services.workspaces,
+      publicUrl: app.config.PUBLIC_URL,
     })
 
     const responses = createUhpResponseService({
@@ -28,7 +30,10 @@ export const uhp = fp(
       redis: app.redis,
       runners: app.runnerRegistry,
       harnesses,
+      tokens: app.services.tokens,
       eventsTtlSeconds: app.config.UHP_EVENTS_TTL_SECONDS,
+      defaultTimeoutSeconds: app.config.UHP_DEFAULT_TIMEOUT_SECONDS,
+      publicUrl: app.config.PUBLIC_URL,
     })
 
     const recorder = createUhpTurnRecorder({ responses })
@@ -39,5 +44,5 @@ export const uhp = fp(
       responses.close()
     })
   },
-  { name: 'uhp', dependencies: ['db', 'redis', 'runner-registry'] }
+  { name: 'uhp', dependencies: ['db', 'redis', 'services', 'runner-registry'] }
 )

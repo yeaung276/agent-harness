@@ -891,6 +891,35 @@
 <p>No launch in this workspace has started its process yet. Launch first.</p>
   </div>
 </details>
+<details class="route">
+  <summary><span class="method post">POST</span><code class="route-path">/mcp/sandboxes/:id</code><span class="route-summary">The workspace's files and sandbox as an MCP server</span></summary>
+  <div class="route-body">
+<p>A Streamable HTTP MCP server that keeps no session: each request is one JSON-RPC message, answered as JSON. Its tools are <code>list_files</code>, <code>read_file</code>, <code>write_file</code>, <code>edit_file</code>, <code>delete_file</code>, <code>exec</code>, <code>launch_app</code>, <code>app_logs</code> and <code>stop_app</code>, run on this workspace as the file and sandbox routes run them; <a href="uhp-server.html#sandbox-tools">Sandbox tools</a> lists each one's input and result. A tool that fails, on a workspace that doesn't exist too, answers <code>isError: true</code> with the reason.</p>
+<p>The bearer is an API token, or a temporary token issued for this workspace, which a UHP turn gives its agent for the harness's hosted sandbox. An MCP client reaches it with a config like:</p>
+<pre class="schema"><code>{ &quot;mcpServers&quot;: { &quot;sandbox&quot;: { &quot;type&quot;: &quot;http&quot;,
+  &quot;url&quot;: &quot;https://harness.example.com/mcp/sandboxes/7b1e4c2a-5d6f-4a8b-9c0d-1e2f3a4b5c6d&quot;,
+  &quot;headers&quot;: { &quot;Authorization&quot;: &quot;Bearer pat_…&quot; } } } }</code></pre>
+<h4>Params</h4>
+<pre class="schema"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;required&quot;: [
+    &quot;id&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;format&quot;: &quot;uuid&quot;,
+      &quot;type&quot;: &quot;string&quot;
+    }
+  }
+}</code></pre>
+<h4>Response 200</h4>
+<p>The JSON-RPC answer to the message, as MCP defines it.</p>
+<h4>Errors · 401</h4>
+<p>No bearer, or one that is neither an API token nor a temporary token for this workspace that hasn't expired. The answer carries <code>WWW-Authenticate: Bearer</code>.</p>
+<h4>Errors · 405</h4>
+<p><code>GET</code> and <code>DELETE</code> on the same path: there is no session to listen on or close.</p>
+  </div>
+</details>
 </div>
         </section>
 
@@ -1548,7 +1577,7 @@
   "defaultModel": "claude-sonnet-5-5",
   "systemPrompt": "Use bun. Run the tests before you finish.",
   "mcpServers": [
-    { "name": "sandbox", "url": "http://localhost/sandboxes/7b1e4c2a-5d6f-4a8b-9c0d-1e2f3a4b5c6d/mcp" },
+    { "name": "sandbox" },
     { "name": "linear", "url": "https://mcp.linear.app/mcp", "transport": "http", "enabled": true,
       "headers": { "X-Team": "web" }, "auth": "lin_api_…" }
   ],
@@ -1559,7 +1588,7 @@
       { "path": "assets/template.png", "content_b64": "iVBORw0KGgo…" }
     ]}
   ],
-  "disabledTools": ["delete_file"],
+  "disabledTools": ["WebSearch"],
   "maxStep": 200,
   "timeoutSeconds": 3600
 }</code></pre>
@@ -1567,10 +1596,10 @@
   <tbody>
     <tr><td><code>runnerGroup</code></td><td>Required, 1 to 64 characters: the group of runners a turn of the harness may run on, as given on the Runners page.</td></tr>
     <tr><td><code>defaultModel</code></td><td>The model a task without <code>model</code> runs. Absent or <code>null</code>: the CLI's own default, and the harness object leaves the field out.</td></tr>
-    <tr><td><code>mcpServers[]</code> named <code>sandbox</code></td><td>The harness's sandbox: the code-harness workspace every session of the harness works in. <code>url</code> is <code>http://localhost/sandboxes/&lt;workspace id&gt;/mcp</code>, pointing at the runner's machine: the runner recognises the name, serves that path on its MCP proxy and forwards each call to the server, which runs it only on the workspace this entry names. Its tools are the <a href="uhp-server.html#sandbox-tools">sandbox and browser tools</a>, minus <code>disabledTools</code>. A harness without it has no sandbox tools.</td></tr>
+    <tr><td><code>mcpServers[]</code> named <code>sandbox</code></td><td>The harness's sandbox: the code-harness workspace every session of the harness works in. Without a <code>url</code>, or with a <code>url</code> that starts with this server's <code>&lt;PUBLIC_URL&gt;/mcp/sandboxes/</code>, it is the hosted sandbox: saving a harness that adds it creates a workspace and sets the <code>url</code> to <code>&lt;PUBLIC_URL&gt;/mcp/sandboxes/&lt;workspace id&gt;</code>, saving one that keeps it keeps that <code>url</code>, and saving one that drops it deletes the workspace. Each turn gives the agent that <code>url</code> with a temporary token for the turn. Its tools are the <a href="uhp-server.html#sandbox-tools">sandbox tools</a>. With any other <code>url</code>, it is a remote MCP server like the others. A harness without the hosted sandbox has no sandbox tools.</td></tr>
     <tr><td><code>mcpServers[]</code>, any other name</td><td>Remote MCP servers the agent may use. <code>name</code> and <code>url</code> are required. The agent sees the name with each run of characters other than letters, digits and <code>_</code> turned into <code>_</code>; two names it would see alike are refused. <code>transport</code> is <code>http</code> (default) or <code>sse</code>; <code>codex</code> runs <code>http</code> only. <code>enabled</code> absent means <code>true</code>; a disabled server is never contacted. <code>headers</code> are sent on every request, and <code>auth</code> as <code>Authorization: Bearer</code>. The CLI connects to the server from the runner's machine; one it can't reach is left out and the turn goes on.</td></tr>
-    <tr><td><code>disabledTools</code></td><td>Tool names the agent may not use, stored as sent; the agent has every other tool. A tool of Claude Code or Codex itself, such as <code>Bash</code> or <code>WebSearch</code>, is turned off when the CLI starts. A sandbox tool, such as <code>exec</code>, is left out of the turn's tools.</td></tr>
-    <tr><td><code>skills[]</code></td><td>Each skill is a folder. <code>name</code> is required; the folder is named after it with each run of characters other than letters, digits, <code>_</code> and <code>-</code> turned into <code>-</code>, and two skills that would share a folder are refused. <code>files</code> must hold a <code>SKILL.md</code> at the folder's root; each file has a <code>path</code> relative to the folder and either text <code>content</code> or binary <code>content_b64</code>, kept byte for byte. <code>enabled: false</code> keeps a skill stored but off. Skills are written into the sandbox, so they need a <code>sandbox</code> entry.</td></tr>
+    <tr><td><code>disabledTools</code></td><td>Tools of Claude Code or Codex itself that the agent may not use, such as <code>Bash</code> or <code>WebSearch</code>, stored as sent; they are turned off when the CLI starts. The tools of <code>mcpServers</code>, the sandbox's included, stay available.</td></tr>
+    <tr><td><code>skills[]</code></td><td>Each skill is a folder. <code>name</code> is required; the folder is named after it with each run of characters other than letters, digits, <code>_</code> and <code>-</code> turned into <code>-</code>, and two skills that would share a folder are refused. <code>files</code> must hold a <code>SKILL.md</code> at the folder's root; each file has a <code>path</code> relative to the folder and either text <code>content</code> or binary <code>content_b64</code>, kept byte for byte. <code>enabled: false</code> keeps a skill stored but off.</td></tr>
   </tbody>
 </table>
 <h4>Response 200</h4>
@@ -1580,9 +1609,8 @@
   <tbody>
     <tr><td><code>422 unsupported_base</code></td><td><code>base</code> is not <code>claude-code</code> or <code>codex</code></td></tr>
     <tr><td><code>422 model_not_available</code></td><td>No runner of <code>runnerGroup</code> offered <code>defaultModel</code> for the base in its last <code>hello</code></td></tr>
-    <tr><td><code>422 ch_sandbox_not_found</code></td><td>No workspace has the id in the <code>sandbox</code> entry's <code>url</code></td></tr>
     <tr><td><code>422 unsupported_transport</code></td><td><code>transport: "sse"</code> on <code>codex</code>; <code>detail</code> names the transport and the base</td></tr>
-    <tr><td><code>422 invalid_input</code></td><td>A field the harness object doesn't have; a non-empty <code>plugins</code>, as this server doesn't report the <code>plugins</code> capability; two MCP servers the agent would see under one name, or two skills that would share a folder; a <code>sandbox</code> entry whose <code>url</code> is not <code>http://localhost/sandboxes/&lt;workspace id&gt;/mcp</code>; skills without a <code>sandbox</code> entry; a skill without <code>SKILL.md</code>, or a file path that is absolute or leaves the folder; a file with both or neither of <code>content</code> and <code>content_b64</code>. <code>param</code> names the field, such as <code>skills.0.files.2.path</code>.</td></tr>
+    <tr><td><code>422 invalid_input</code></td><td>A field the harness object doesn't have; a non-empty <code>plugins</code>, as this server doesn't report the <code>plugins</code> capability; two MCP servers the agent would see under one name, or two skills that would share a folder; an MCP server other than <code>sandbox</code> without a <code>url</code>; a skill without <code>SKILL.md</code>, or a file path that is absolute or leaves the folder; a file with both or neither of <code>content</code> and <code>content_b64</code>. <code>param</code> names the field, such as <code>skills.0.files.2.path</code>.</td></tr>
   </tbody>
 </table>
   </div>
@@ -1604,7 +1632,7 @@
   "mcpServers": [],
   "skills": [],
   "plugins": [],
-  "disabledTools": ["delete_file"],
+  "disabledTools": ["WebSearch"],
   "maxStep": 200,
   "timeoutSeconds": 3600,
   "createdAt": 1796200000000

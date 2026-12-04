@@ -1,6 +1,10 @@
 import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdtemp, rm } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
-import { hostname } from 'node:os'
+import { hostname, tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { decodeJwt } from 'jose'
 
 import { loadConfig } from '../../../../src/config.ts'
 import { uhpResponses, users } from '../../../../src/db/schema.ts'
@@ -21,7 +25,11 @@ const HELLO = {
   ],
 }
 
-const app = await buildTestApp(loadConfig({ ...process.env, NODE_ENV: 'test', LOG_LEVEL: 'silent' }))
+// a harness's own sandbox is a workspace made for it, so its folder lands here
+const dir = await mkdtemp(join(tmpdir(), 'uhp-responses-'))
+const app = await buildTestApp(
+  loadConfig({ ...process.env, NODE_ENV: 'test', LOG_LEVEL: 'silent', WORKSPACES_DIR: dir })
+)
 await app.listen({ port: 0, host: '127.0.0.1' })
 
 const origin = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`
@@ -37,6 +45,7 @@ const headers = {
 
 afterAll(async () => {
   await app.close()
+  await rm(dir, { recursive: true, force: true })
 })
 
 // a runner of a new group, connected and welcomed; its frames arrive in order through next()
@@ -172,6 +181,7 @@ describe('POST /api/v1/responses', () => {
       native_ref: null,
       instructions: 'Use bun.\n\nBe brief.',
       input: 'Say hello',
+      mcp_servers: [],
       disabled_tools: ['WebSearch'],
     })
     const response = await res.json()
@@ -198,6 +208,40 @@ describe('POST /api/v1/responses', () => {
     expect(response.metadata.session_id).toMatch(/^hsess_[0-9a-f]{32}$/)
     expect(response.output[0].id).toMatch(/^msg_[0-9a-f]{24}$/)
     expect(response.metadata.ignored_fields).toBeUndefined()
+  })
+
+  test("turn.start carries the harness's enabled MCP servers, its own sandbox with a temporary token for the turn's time budget", async () => {
+    const runner = await connectRunner()
+    const harness = await app.uhp.harnesses.get(
+      await newHarness(runner.group, {
+        mcpServers: [
+          { name: 'sandbox' },
+          { name: 'linear', url: 'https://mcp.linear.app/mcp', headers: { 'X-Team': 'web' }, auth: 'lin_api_secret' },
+          { name: 'docs', url: 'https://docs.example/sse', transport: 'sse', enabled: false },
+        ],
+        timeoutSeconds: 3600,
+      })
+    )
+
+    const pending = post({ metadata: { harness_id: harness.id }, input: 'Say hello' })
+    const start = await runner.next()
+    runner.send(...answer(start.turn_id, 'Hello'))
+    expect((await pending).status).toBe(200)
+
+    const sandboxUrl = harness.mcpServers[0]!.url
+    const token = start.mcp_servers[0].headers.Authorization.slice('Bearer '.length)
+    expect(start.mcp_servers).toEqual([
+      { name: 'sandbox', url: sandboxUrl, transport: 'http', headers: { Authorization: `Bearer ${token}` } },
+      {
+        name: 'linear',
+        url: 'https://mcp.linear.app/mcp',
+        transport: 'http',
+        headers: { 'X-Team': 'web', Authorization: 'Bearer lin_api_secret' },
+      },
+    ])
+    expect(await app.services.tokens.verifyTemporaryToken(token, sandboxUrl.split('/').at(-1)!)).toBe(start.turn_id)
+    const { iat, exp } = decodeJwt(token)
+    expect(exp! - iat!).toBe(3600)
   })
 
   test('streams the events from response.created, numbered from 0, ending with the one terminal event', async () => {

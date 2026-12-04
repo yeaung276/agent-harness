@@ -219,12 +219,13 @@ describe('sandbox MCP server, with an API token', () => {
 
 describe('sandbox MCP server, with a temporary token', () => {
   const turnId = `resp_${crypto.randomUUID()}`
+  const expiresInSeconds = 15 * 60
 
   test("the turn's agent uses the sandbox of the workspace its token names", async () => {
     const id = await newWorkspace()
     const client = await connect(
       id,
-      await app.services.tokens.issueTemporaryToken({ subject: turnId, workspaceId: id })
+      await app.services.tokens.issueTemporaryToken({ subject: turnId, workspaceId: id, expiresInSeconds })
     )
 
     expect(textOf(await call(client, 'write_file', { path: 'notes.md', content: 'hi' }))).toBe(
@@ -233,10 +234,10 @@ describe('sandbox MCP server, with a temporary token', () => {
     await client.close()
   })
 
-  test('a token is refused on another workspace, when another key signed it, and after 15 minutes', async () => {
+  test('a token is refused on another workspace, when another key signed it, and once it expires', async () => {
     const id = await newWorkspace()
     const other = await newWorkspace()
-    const token = await app.services.tokens.issueTemporaryToken({ subject: turnId, workspaceId: id })
+    const token = await app.services.tokens.issueTemporaryToken({ subject: turnId, workspaceId: id, expiresInSeconds })
 
     expect((await initialize(id, token)).status).toBe(200)
     expect((await initialize(other, token)).status).toBe(401)
@@ -244,7 +245,8 @@ describe('sandbox MCP server, with a temporary token', () => {
 
     const otherKey = createTokenService({ db: app.db, dataEncryptionKey: '0'.repeat(64) })
     expect(
-      (await initialize(id, await otherKey.issueTemporaryToken({ subject: turnId, workspaceId: id }))).status
+      (await initialize(id, await otherKey.issueTemporaryToken({ subject: turnId, workspaceId: id, expiresInSeconds })))
+        .status
     ).toBe(401)
 
     setSystemTime(new Date(Date.now() + 16 * 60 * 1000))

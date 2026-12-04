@@ -7,8 +7,10 @@ import { uhpHarnesses, uhpResponses, uhpSessions, users } from '../../db/schema.
 import type { Db } from '../../db/type.ts'
 import { logger } from '../../logger.ts'
 import { UhpError } from '../http-error.ts'
+import type { createTokenService } from '../tokens/index.ts'
 import type { createUHPRunnerRegistry } from '../uhp-runners/index.ts'
 import type { createUhpHarnessService } from '../uhp-harnesses/index.ts'
+import { isHostedSandbox, sandboxUrlOf } from '../uhp-harnesses/utils/uhp-harnesses.utils.ts'
 import {
   badInput,
   eventsKey,
@@ -53,13 +55,19 @@ export const createUhpResponseService = ({
   redis,
   runners,
   harnesses,
+  tokens,
   eventsTtlSeconds,
+  defaultTimeoutSeconds,
+  publicUrl,
 }: {
   db: Db
   redis: Redis
   runners: ReturnType<typeof createUHPRunnerRegistry>
   harnesses: ReturnType<typeof createUhpHarnessService>
+  tokens: ReturnType<typeof createTokenService>
   eventsTtlSeconds: number
+  defaultTimeoutSeconds: number
+  publicUrl: string
 }) => {
   const subscriber = redis.duplicate()
   const followers = new Map<string, Set<(data: string) => void>>()
@@ -269,6 +277,26 @@ export const createUhpResponseService = ({
         { type: 'response.in_progress', response },
       ])
 
+      const mcpServers = await Promise.all(
+        harness.mcpServers
+          .filter(server => server.enabled !== false)
+          .map(async server => {
+            const bearer = isHostedSandbox(publicUrl, server)
+              ? await tokens.issueTemporaryToken({
+                  subject: id,
+                  workspaceId: server.url.slice(sandboxUrlOf(publicUrl, '').length),
+                  expiresInSeconds: harness.timeoutSeconds ?? defaultTimeoutSeconds,
+                })
+              : server.auth
+            return {
+              name: server.name,
+              url: server.url,
+              transport: server.transport ?? 'http',
+              headers: { ...server.headers, ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
+            }
+          })
+      )
+
       // dispatch the turn.start frame to the runner
       await runners.dispatchFrame(runner.id, {
         type: 'turn.start',
@@ -279,6 +307,7 @@ export const createUhpResponseService = ({
         native_ref: session?.nativeRef ?? null,
         instructions: [harness.systemPrompt, body.instructions, instructions].filter(Boolean).join('\n\n'),
         input: prompt,
+        mcp_servers: mcpServers,
         disabled_tools: harness.disabledTools,
       })
       log.info({ responseId: id, sessionId, harnessId: harness.id, runnerId: runner.id, userId }, 'task accepted')

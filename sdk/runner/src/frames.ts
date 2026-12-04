@@ -8,6 +8,7 @@ export type TurnStart = {
   native_ref: string | null
   instructions: string
   input: string
+  mcp_servers: { name: string; url: string; transport: 'http' | 'sse'; headers: Record<string, string> }[]
   disabled_tools: string[]
 }
 

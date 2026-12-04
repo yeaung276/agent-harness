@@ -2,7 +2,7 @@ import { Type } from 'typebox'
 
 const McpServer = Type.Object({
   name: Type.String(),
-  url: Type.String({ format: 'uri' }),
+  url: Type.Optional(Type.String({ format: 'uri' })),
   transport: Type.Optional(Type.Enum(['http', 'sse'])),
   enabled: Type.Optional(Type.Boolean()),
   headers: Type.Optional(Type.Record(Type.String(), Type.String())),
