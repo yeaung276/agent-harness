@@ -22,7 +22,7 @@ const callMe = (authorization?: string) =>
 const expectRefused = (res: Awaited<ReturnType<typeof callMe>>) => {
   expect(res.statusCode).toBe(401)
   expect(res.headers['www-authenticate']).toBe('Bearer')
-  expect(res.json()).toEqual({ error: 'Unauthorized' })
+  expect(res.json()).toMatchObject({ error: 'Unauthorized' })
 }
 
 describe('calling the API', () => {

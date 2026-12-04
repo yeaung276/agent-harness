@@ -257,8 +257,8 @@
               <tr><td>Any other value</td><td><code>400</code>, <code>code: "unsupported_protocol_version"</code>, <code>detail.supported: ["2026-10-19"]</code></td></tr>
             </tbody>
           </table>
-          <p>Every UHP response, errors included, carries <code>UHP-Version: 2026-10-19</code>, except a refused call's <code>401</code>.</p>
-          <p>Two things differ from UHP to keep one token for the whole API: discovery needs the token, and a refused call answers the API's own <code>401 { "error": "Unauthorized" }</code> rather than <code>missing_credential</code> or <code>invalid_credential</code>. The routes are under <code>/api/v1</code>, so a UHP client's base URL is the server's <code>/api</code>.</p>
+          <p>Every UHP response, errors included, carries <code>UHP-Version: 2026-10-19</code>.</p>
+          <p>A refused call answers <code>401</code> with <code>WWW-Authenticate: Bearer</code> and a UHP error body: <code>missing_credential</code> without a bearer token, <code>invalid_credential</code> for a token that is unknown, revoked or expired. One thing differs from UHP to keep one token for the whole API: discovery needs the token. The routes are under <code>/api/v1</code>, so a UHP client's base URL is the server's <code>/api</code>.</p>
         </section>
 
         <section class="doc-section" id="task-flow">
@@ -389,7 +389,7 @@
         <section class="doc-section" id="sandbox-tools">
           <h2>Sandbox tools</h2>
           <p>A harness's sandbox is a code-harness workspace, named by the <code>sandbox</code> entry of its <code>mcpServers</code>. An entry without a <code>url</code>, or whose <code>url</code> starts with <code>&lt;PUBLIC_URL&gt;/mcp/sandboxes/</code>, is the hosted sandbox. Saving a harness that adds it creates a workspace named <code>sandbox-&lt;8 hex digits&gt;</code> and sets the <code>url</code> to <code>&lt;PUBLIC_URL&gt;/mcp/sandboxes/&lt;workspace id&gt;</code>; saving one that keeps it keeps its <code>url</code>; saving one that drops it deletes the workspace. A <code>sandbox</code> entry with any other <code>url</code> is a remote MCP server like the others. Every turn of every session of the harness works in the workspace the entry names when the turn starts. A harness without the hosted sandbox has no sandbox tools.</p>
-          <p>The server serves a workspace's sandbox tools as a stateless Streamable HTTP MCP server at <code>POST &lt;PUBLIC_URL&gt;/mcp/sandboxes/&lt;workspace id&gt;</code>; <code>GET</code> and <code>DELETE</code> answer <code>405</code>. Its bearer is an API token, or a temporary token issued for that workspace; anything else answers <code>401</code>. <code>turn.start</code> gives the hosted sandbox's entry a temporary token for the turn in its <code>Authorization</code> header, and the CLI calls the server with it from the runner's machine.</p>
+          <p>The server serves a workspace's sandbox tools as a Streamable HTTP MCP server at <code>POST &lt;PUBLIC_URL&gt;/mcp/sandboxes/&lt;workspace id&gt;</code>; <code>GET</code> and <code>DELETE</code> answer <code>405</code>. <code>initialize</code> answers a new session id in <code>Mcp-Session-Id</code>, and every other request carries it or answers <code>400</code>. A session's state is the Redis hash <code>mcp:session:&lt;sessionId&gt;</code>, so any server pod serves any request of the session; its browser tools use the browser session it names, opened by its first browser call. Its bearer is an API token, or a temporary token issued for that workspace; anything else answers <code>401</code>. <code>turn.start</code> gives the hosted sandbox's entry a temporary token for the turn in its <code>Authorization</code> header, and the CLI calls the server with it from the runner's machine.</p>
           <p>A temporary token is a JWT the token service signs with HS256 and a key derived from <code>DATA_ENCRYPTION_KEY</code>: <code>sub</code> is what it was issued for, a turn's id, <code>ws</code> the workspace it opens, and <code>exp</code> the end of the lifetime it was issued for: a turn's token lasts the turn's time budget, the harness's <code>timeoutSeconds</code> or else <code>UHP_DEFAULT_TIMEOUT_SECONDS</code>. A token with a bad signature, past its <code>exp</code>, or whose <code>ws</code> is another workspace is refused. The server stores no temporary token.</p>
           <p>The hosted sandbox's tools are the first nine below. Paths are relative to the workspace root and stay inside it. The agent also has its CLI's own tools, minus the harness's <code>disabledTools</code>, and the tools of the harness's enabled remote <code>mcpServers</code>, which the CLI reaches directly from the runner's machine.</p>
           <table>
@@ -406,17 +406,18 @@
               <tr><td><code>launch_app</code></td><td><code>command</code>, <code>port</code>, <code>env?</code></td><td><code>/internal/sandbox/launch</code></td><td>The app's URL for a person</td></tr>
               <tr><td><code>app_logs</code></td><td><code>tail?</code> (default 200)</td><td>As <code>GET …/sandbox/logs</code></td><td>The last lines</td></tr>
               <tr><td><code>stop_app</code></td><td>—</td><td><code>/internal/sandbox/stop</code></td><td>Done</td></tr>
-              <tr><td><code>browser_navigate</code></td><td><code>url</code>, <code>until?</code></td><td><code>/internal/chromium/navigate</code> on the session's browser</td><td>Title, URL, text, refs, status, error</td></tr>
+              <tr><td><code>browser_navigate</code></td><td><code>url</code>, <code>until?</code></td><td><code>/internal/chromium/navigate</code> on the sandbox's browser</td><td>Title, URL, text, refs, status, error</td></tr>
               <tr><td><code>browser_read</code></td><td><code>max_chars?</code>, <code>wait_for?</code></td><td><code>/internal/chromium/read</code></td><td>Title, URL, text, refs</td></tr>
               <tr><td><code>browser_click</code></td><td><code>ref</code>, <code>wait_for?</code></td><td><code>/internal/chromium/click</code></td><td>The page after, error</td></tr>
               <tr><td><code>browser_type</code></td><td><code>ref</code>, <code>text</code>, <code>submit?</code>, <code>wait_for?</code></td><td><code>/internal/chromium/type</code></td><td>The page after, error</td></tr>
-              <tr><td><code>browser_screenshot</code></td><td>—</td><td><code>/internal/chromium/screenshot</code></td><td>A PNG image</td></tr>
+              <tr><td><code>browser_run</code></td><td><code>code</code>, <code>timeout_ms?</code></td><td><code>/internal/chromium/run</code></td><td>Result, error, durationMs</td></tr>
+              <tr><td><code>browser_screenshot</code></td><td>—</td><td><code>/internal/chromium/screenshot</code></td><td>A PNG image, and where it is saved in the workspace</td></tr>
             </tbody>
           </table>
           <p>A tool that fails answers <code>isError: true</code> with the reason, or "The tool failed." for an unexpected error, which the server logs; the turn goes on. A tool on a workspace deleted since the harness was saved fails the same way. <code>exec</code> and <code>launch_app</code> are recorded in <code>sandbox_activities</code> and the browser tools in <code>browser_activities</code>, as calls through <code>/api/v1</code> are.</p>
 
-          <h3>The session's browser</h3>
-          <p>The first browser tool call of a session opens a browser session bound to the sandbox's workspace, on the workspace's worker pod, and stores its id on the session; a session whose browser session belongs to another workspace than the turn's gets a new one. Later turns use the same one, so <code>http://localhost:&lt;port&gt;</code> opens the app that <code>launch_app</code> started.</p>
+          <h3>The sandbox's browser</h3>
+          <p>The browser tools run on the sandbox's browser: the workspace's browser session used last that isn't closed, or, when it has none, a new one opened on the workspace's worker pod for the workspace's owner. Every session of the harness, and an MCP client with an API token, uses that browser session, so a path like <code>/</code> opens the app that <code>launch_app</code> started, and a person who logs in with that browser session logs the agent in too. A harness without the hosted sandbox has no browser tools.</p>
 
           <h3>What the agent is told</h3>
           <p>The instructions of a turn are, in order: the harness's <code>systemPrompt</code>, the request's <code>instructions</code>, then any <code>system</code> or <code>developer</code> messages in <code>input</code>.</p>
@@ -452,7 +453,7 @@
 
         <section class="doc-section" id="sessions">
           <h2>Sessions, budgets and cancellation</h2>
-          <p>A session is made by its first task and continued by <code>previous_response_id</code>. It keeps its harness, its browser session, the runner holding its native CLI session (<code>runner_id</code>) and that session's id (<code>native_ref</code>). One turn runs in a session at a time: a unique index on <code>uhp_responses</code> (<code>session_id</code>) where <code>status</code> is <code>in_progress</code> refuses a second one with <code>409 session_busy</code>.</p>
+          <p>A session is made by its first task and continued by <code>previous_response_id</code>. It keeps its harness, the runner holding its native CLI session (<code>runner_id</code>) and that session's id (<code>native_ref</code>). One turn runs in a session at a time: a unique index on <code>uhp_responses</code> (<code>session_id</code>) where <code>status</code> is <code>in_progress</code> refuses a second one with <code>409 session_busy</code>.</p>
 
           <h3>Budgets</h3>
           <table>
@@ -904,10 +905,10 @@ codex exec resume &lt;native_ref&gt; &lt;the same options&gt; - &lt; &lt;turn di
               <tr><th>Part</th><th>Added</th><th>What it does</th></tr>
             </thead>
             <tbody>
-              <tr><td>DB</td><td><code>uhp_sessions.browser_id</code></td><td>New column: the session's browser session</td></tr>
-              <tr><td>Redis</td><td>—</td><td></td></tr>
-              <tr><td>Component</td><td>MCP server</td><td>Updated: <code>browser_navigate</code>, <code>browser_read</code>, <code>browser_click</code>, <code>browser_type</code> and <code>browser_screenshot</code>; opens the session's browser session on its workspace at the first one; a screenshot is an image result</td></tr>
-              <tr><td>Story</td><td colspan="2">The agent opens the app it launched and checks its pages. A task uses a browser session a person has logged in with.</td></tr>
+              <tr><td>DB</td><td>—</td><td></td></tr>
+              <tr><td>Redis</td><td><code>mcp:session:&lt;sessionId&gt;</code></td><td>New hash: an MCP session's state, one JSON value per key; <code>browserId</code>, its browser session. Any server pod reads and merges it; 2 h after the last write</td></tr>
+              <tr><td>Component</td><td>MCP server</td><td>Updated: sessions, <code>initialize</code> answering a new <code>Mcp-Session-Id</code> that every other request carries; <code>browser_navigate</code>, <code>browser_read</code>, <code>browser_click</code>, <code>browser_type</code>, <code>browser_run</code> and <code>browser_screenshot</code> on the session's browser, opened by its first browser call; a screenshot is an image result</td></tr>
+              <tr><td>Story</td><td colspan="2">The agent opens the app it launched, checks its pages and runs Playwright code on them, in one browser for the whole session, whichever server pod serves each call.</td></tr>
             </tbody>
           </table>
 

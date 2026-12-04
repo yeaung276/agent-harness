@@ -69,6 +69,16 @@ export const uhp: FastifyPluginAsyncTypebox = async app => {
   })
 
   app.setErrorHandler((err: FastifyError, request, reply) => {
+    // the API's token check refuses a call before this plugin's onRequest sets UHP-Version
+    reply.header('UHP-Version', VERSION)
+    if (err instanceof HttpError && err.status === 401)
+      return reply
+        .status(401)
+        .send(
+          /^Bearer \S+$/i.test(request.headers.authorization ?? '')
+            ? errorBody(401, 'invalid_credential', 'The API token is unknown, revoked or expired.')
+            : errorBody(401, 'missing_credential', 'An API token is needed: Authorization: Bearer <token>.')
+        )
     if (err instanceof UhpError)
       return reply.status(err.status).send(errorBody(err.status, err.code, err.message, err.param, err.detail))
 

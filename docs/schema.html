@@ -197,7 +197,6 @@
               <tr><td><code>id</code></td><td><code>text</code></td><td>Primary key. <code>hsess_</code> + 32 hex characters.</td></tr>
               <tr><td><code>user_id</code></td><td><code>uuid</code></td><td>References <code>users.id</code>. Deleted with that user.</td></tr>
               <tr><td><code>harness_id</code></td><td><code>text</code></td><td>References <code>uhp_harnesses.id</code>.</td></tr>
-              <tr><td><code>browser_id</code></td><td><code>uuid</code></td><td>References <code>browsers.id</code>. Null until the first browser tool call, and once the browser session is deleted.</td></tr>
               <tr><td><code>runner_id</code></td><td><code>uuid</code></td><td>References <code>runners.id</code>: the runner holding the native CLI session. Null once that runner is deleted.</td></tr>
               <tr><td><code>native_ref</code></td><td><code>text</code></td><td>The CLI's session id on that runner: Claude's session UUID or Codex's thread id. Null until the first turn reports it.</td></tr>
               <tr><td><code>created_at</code></td><td><code>timestamptz</code></td><td><code>now()</code>.</td></tr>

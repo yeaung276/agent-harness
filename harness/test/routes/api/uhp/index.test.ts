@@ -65,10 +65,19 @@ describe('UHP discovery, versions and errors', () => {
     })
   })
 
-  test('a call without a token is refused with 401', async () => {
-    const res = await app.inject({ url: '/api/v1/uhp' })
+  test('a call without a token, or with a bad one, is refused with 401 in a UHP error body', async () => {
+    const none = await app.inject({ url: '/api/v1/uhp' })
+    const bad = await app.inject({ url: '/api/v1/uhp', headers: { authorization: 'Bearer pat_wrong' } })
 
-    expect(res.statusCode).toBe(401)
+    for (const [res, code] of [
+      [none, 'missing_credential'],
+      [bad, 'invalid_credential'],
+    ] as const) {
+      expect(res.statusCode).toBe(401)
+      expect(res.headers['uhp-version']).toBe('2026-10-19')
+      expect(res.headers['www-authenticate']).toBe('Bearer')
+      expect(res.json().error).toMatchObject({ type: 'authentication_error', code, param: null, detail: null })
+    }
   })
 
   test('an unknown harness answers 404 harness_not_found in a UHP error body', async () => {

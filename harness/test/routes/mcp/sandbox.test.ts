@@ -6,9 +6,10 @@ import { join } from 'node:path'
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { eq } from 'drizzle-orm'
 
 import { loadConfig } from '../../../src/config.ts'
-import { users } from '../../../src/db/schema.ts'
+import { browsers, users } from '../../../src/db/schema.ts'
 import { proxy } from '../../../src/plugins/proxy.ts'
 import { createTokenService } from '../../../src/services/tokens/index.ts'
 import { buildTestApp } from '../../test-app.ts'
@@ -24,13 +25,25 @@ const config = loadConfig({
 })
 const app = await buildTestApp(config)
 
+const page = { title: 'Orders', url: 'http://127.0.0.1:4100/orders', text: 'Orders', refs: [] }
+
 // the worker's internal API, as the server reaches it over mTLS
 type Sent = { worker: string; path: string; body: Record<string, unknown> }
 let sent: Sent[] = []
 app.decorate('workerRegistry', {
   call: async (worker: string, path: string, init: RequestInit) => {
-    sent.push({ worker, path, body: JSON.parse(String(init.body)) })
+    const body = JSON.parse(String(init.body))
+    sent.push({ worker, path, body })
     if (path === '/internal/sandbox/exec') return Response.json({ exitCode: 0, output: 'ok', timedOut: false })
+    // the worker inserts the row, as the chromium manager does
+    if (path === '/internal/chromium/session')
+      return Response.json(
+        await app.services.browsers.create(body.userId, { workspaceId: body.workspaceId, record: body.record }),
+        { status: 201 }
+      )
+    if (path === '/internal/chromium/screenshot')
+      return Response.json({ png: 'cG5n', path: 'screenshot/shot.png' }, { status: 201 })
+    if (path.startsWith('/internal/chromium/')) return Response.json(page)
     return new Response(null, { status: 204 })
   },
 } as never)
@@ -51,6 +64,17 @@ afterAll(async () => {
 
 const newWorkspace = async () =>
   (await app.services.workspaces.create(user!.id, `ws-${crypto.randomUUID().slice(0, 8)}`)).id
+
+const startWorker = () =>
+  app.redis.hset('pods:worker-0', {
+    hostname: 'worker-0',
+    address: '10.0.0.1:3000',
+    bootId: crypto.randomUUID(),
+    reportedAt: Date.now(),
+    sandboxes: 0,
+    sandboxSlots: 50,
+    sessions: 0,
+  })
 
 // an MCP client of a workspace's sandbox, as Claude Code or another agent connects to it
 const connect = async (workspaceId: string, token: string) => {
@@ -104,6 +128,12 @@ describe('sandbox MCP server, with an API token', () => {
       'launch_app',
       'app_logs',
       'stop_app',
+      'browser_navigate',
+      'browser_read',
+      'browser_click',
+      'browser_type',
+      'browser_run',
+      'browser_screenshot',
     ])
 
     expect(
@@ -152,15 +182,7 @@ describe('sandbox MCP server, with an API token', () => {
 
   test("an agent runs a command and launches the app on the workspace's worker", async () => {
     const id = await newWorkspace()
-    await app.redis.hset('pods:worker-0', {
-      hostname: 'worker-0',
-      address: '10.0.0.1:3000',
-      bootId: crypto.randomUUID(),
-      reportedAt: Date.now(),
-      sandboxes: 0,
-      sandboxSlots: 50,
-      sessions: 0,
-    })
+    await startWorker()
     const client = await connect(id, apiToken)
 
     expect(textOf(await call(client, 'exec', { command: 'bun test', timeout_ms: 60_000, env: { CI: '1' } }))).toBe(
@@ -183,6 +205,74 @@ describe('sandbox MCP server, with an API token', () => {
       body: { workspaceId: id, command: 'bun run dev', port: 3000 },
     })
     await client.close()
+  })
+
+  test("the first browser call opens the sandbox's browser on the workspace, and later calls use it", async () => {
+    const id = await newWorkspace()
+    await startWorker()
+    const client = await connect(id, apiToken)
+
+    const navigated = await call(client, 'browser_navigate', {
+      url: '/orders',
+      until: { text: 'Orders', timeout_ms: 5000 },
+    })
+    expect(JSON.parse(textOf(navigated))).toEqual(page)
+    const [session] = await app.db.select().from(browsers).where(eq(browsers.workspaceId, id))
+    expect(session).toMatchObject({ userId: user!.id, record: false, status: 'alive' })
+    const sessionId = session!.id
+    expect(sent).toEqual([
+      {
+        worker: 'worker-0',
+        path: '/internal/chromium/session',
+        body: { userId: user!.id, workspaceId: id, record: false },
+      },
+      {
+        worker: 'worker-0',
+        path: '/internal/chromium/navigate',
+        body: { url: '/orders', until: { text: 'Orders', timeoutMs: 5000 }, sessionId },
+      },
+    ])
+
+    sent = []
+    await call(client, 'browser_read', { max_chars: 500 })
+    await call(client, 'browser_click', { ref: 2 })
+    await call(client, 'browser_type', { ref: 3, text: 'hi', submit: true })
+    await call(client, 'browser_run', { code: 'return page.url()', timeout_ms: 5000 })
+    expect(sent).toEqual([
+      { worker: 'worker-0', path: '/internal/chromium/read', body: { maxChars: 500, sessionId } },
+      { worker: 'worker-0', path: '/internal/chromium/click', body: { ref: 2, sessionId } },
+      { worker: 'worker-0', path: '/internal/chromium/type', body: { ref: 3, text: 'hi', submit: true, sessionId } },
+      {
+        worker: 'worker-0',
+        path: '/internal/chromium/run',
+        body: { code: 'return page.url()', timeoutMs: 5000, sessionId },
+      },
+    ])
+
+    expect(await call(client, 'browser_screenshot')).toEqual({
+      content: [
+        { type: 'image', data: 'cG5n', mimeType: 'image/png' },
+        { type: 'text', text: 'Saved to screenshot/shot.png' },
+      ],
+    } as never)
+    await client.close()
+  })
+
+  test('each MCP session opens its own browser, and keeps using it', async () => {
+    const id = await newWorkspace()
+    await startWorker()
+    const first = await connect(id, apiToken)
+    const second = await connect(id, apiToken)
+
+    await call(first, 'browser_read')
+    await call(second, 'browser_read')
+    await call(first, 'browser_read')
+    expect(sent.filter(({ path }) => path === '/internal/chromium/session')).toHaveLength(2)
+    const reads = sent.filter(({ path }) => path === '/internal/chromium/read').map(({ body }) => body.sessionId)
+    expect(reads[0]).not.toBe(reads[1])
+    expect(reads).toEqual([reads[0], reads[1], reads[0]])
+    await first.close()
+    await second.close()
   })
 
   test('an agent reads a long file in parts, and is told where a long listing stops', async () => {
