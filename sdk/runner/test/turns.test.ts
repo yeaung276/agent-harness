@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type { TurnStart } from '../src/frames.ts'
 
 const FIXTURE = new URL('./fixtures/claude-turn.jsonl', import.meta.url).pathname
+const CODEX_FIXTURE = new URL('./fixtures/codex-turn.jsonl', import.meta.url).pathname
 const TURNS_MODULE = join(import.meta.dirname, '..', 'src', 'turns.ts')
 
 // a claude that writes down how it was run and its mcp.json with the file's mode, then prints the recorded turn,
@@ -27,10 +28,21 @@ if [ -n "$FAKE_CLAUDE_FAIL" ]; then echo "starting" >&2; echo "not logged in" >&
 cat "${FIXTURE}"
 `
 
+// a codex that writes down how it was run and the first MCP header's value in its environment, then prints the turn
+const FAKE_CODEX = `#!/bin/sh
+printf '%s\\n' "$@" > "$FAKE_CLAUDE_DIR/args"
+printf '%s' "$CH_MCP_0_0" > "$FAKE_CLAUDE_DIR/header"
+pwd > "$FAKE_CLAUDE_DIR/cwd"
+cat > "$FAKE_CLAUDE_DIR/stdin"
+cat "${CODEX_FIXTURE}"
+`
+
 const dir = await realpath(await mkdtemp(join(tmpdir(), 'runner-turns-')))
 const home = join(dir, 'home')
 await Bun.write(join(dir, 'bin', 'claude'), FAKE_CLAUDE)
 await chmod(join(dir, 'bin', 'claude'), 0o755)
+await Bun.write(join(dir, 'bin', 'codex'), FAKE_CODEX)
+await chmod(join(dir, 'bin', 'codex'), 0o755)
 
 afterAll(async () => {
   await rm(dir, { recursive: true, force: true })
@@ -276,8 +288,29 @@ console.log(JSON.stringify({ frames, ms: Date.now() - at }))`
     })
   })
 
-  test('a codex turn fails: this runner runs claude-code only', async () => {
-    const turn = turnOf({ base: 'codex' })
+  test("runs codex in the session's directory with the prompt on stdin and the MCP header values only in its environment", async () => {
+    const turn = turnOf({ base: 'codex', model: 'gpt-5.5' })
+
+    const frames = await run(turn)
+
+    expect(await Bun.file(join(dir, 'cwd')).text()).toBe(`${join(home, 'sessions', 'hsess_1')}\n`)
+    expect(await Bun.file(join(dir, 'stdin')).text()).toBe('Run echo hi')
+    expect(await Bun.file(join(dir, 'header')).text()).toBe('Bearer temporary')
+    const args = await Bun.file(join(dir, 'args')).text()
+    expect(args).toContain('exec\n--json\n')
+    expect(args).not.toContain('Bearer')
+    expect(frames[0]).toEqual({ type: 'turn.accepted', turn_id: turn.turn_id })
+    expect(frames[1]!.event).toEqual({
+      kind: 'session',
+      native_ref: '0199a213-81c0-7800-8aa1-bbab2a035a53',
+      model: 'gpt-5.5',
+    })
+    expect(frames.at(-1)).toMatchObject({ type: 'turn.ended', outcome: 'completed', model: 'gpt-5.5' })
+    expect(await readdir(join(home, 'turns'))).toEqual([])
+  })
+
+  test('a turn of a base this runner does not run fails', async () => {
+    const turn = turnOf({ base: 'gemini' })
 
     expect(await run(turn)).toEqual([
       {
@@ -285,7 +318,7 @@ console.log(JSON.stringify({ frames, ms: Date.now() - at }))`
         turn_id: turn.turn_id,
         seq: 0,
         outcome: 'failed',
-        error: { code: 'harness_error', message: 'This runner does not run codex yet.' },
+        error: { code: 'harness_error', message: 'This runner does not run gemini yet.' },
       },
     ])
   })

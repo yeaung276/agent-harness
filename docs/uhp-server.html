@@ -706,7 +706,7 @@
             </thead>
             <tbody>
               <tr><td><code>~/.code-harness-runner/sessions/&lt;session id&gt;/</code></td><td>Nothing; the CLI's working directory for every turn of the session</td><td>30 days after its last turn</td></tr>
-              <tr><td><code>~/.code-harness-runner/turns/&lt;resp id&gt;/</code></td><td><code>mcp.json</code> and the prompt file of one turn</td><td>When the turn ends</td></tr>
+              <tr><td><code>~/.code-harness-runner/turns/&lt;resp id&gt;/</code></td><td>The prompt file of one turn, and Claude's <code>mcp.json</code></td><td>When the turn ends</td></tr>
               <tr><td><code>~/.claude/projects/&lt;cwd&gt;/&lt;uuid&gt;.jsonl</code></td><td>Claude's native session</td><td>By Claude Code</td></tr>
               <tr><td><code>~/.codex/sessions/…/rollout-…-&lt;thread&gt;.jsonl</code></td><td>Codex's native session</td><td>By Codex</td></tr>
             </tbody>
@@ -742,30 +742,30 @@
           </table>
 
           <h3>Running <code>codex</code></h3>
-<pre class="schema"><code>codex exec --json --skip-git-repo-check \
-  --cd &lt;session dir&gt; --sandbox danger-full-access \
+<pre class="schema"><code>codex exec --json --skip-git-repo-check --ignore-user-config \
+  --sandbox danger-full-access \
   -m &lt;model&gt; \
   -c approval_policy="never" \
   -c features.shell_tool=false \                 # only when disabledTools names shell
   -c web_search="disabled" \                     # only when disabledTools names web_search
-  -c mcp_servers.&lt;name&gt;.url="&lt;url&gt;" \
-  -c mcp_servers.&lt;name&gt;.env_http_headers.&lt;header&gt;="CH_MCP_&lt;i&gt;_&lt;j&gt;" \
+  -c developer_instructions="&lt;instructions&gt;" \
+  -c mcp_servers={"&lt;name&gt;"={"url"="&lt;url&gt;","env_http_headers"={"&lt;header&gt;"="CH_MCP_&lt;i&gt;_&lt;j&gt;"}},…} \
   - &lt; &lt;turn dir&gt;/prompt.txt
 
-codex exec resume &lt;native_ref&gt; &lt;the same options&gt; - &lt; &lt;turn dir&gt;/prompt.txt     # later turns</code></pre>
-          <p>Each entry of the turn's <code>mcp_servers</code> adds a <code>url</code> line and, per header, an <code>env_http_headers</code> line naming the variable <code>CH_MCP_&lt;i&gt;_&lt;j&gt;</code> (server <code>i</code>, header <code>j</code>) of the CLI's environment that holds its value, so no secret is on the command line. Codex starts without a server it can't reach. The prompt file starts with the instructions, then the input. Codex keeps its own tools and runs them without asking, in the session directory. The harness's <code>disabledTools</code> turn off <code>shell</code> and <code>web_search</code> with the two marked lines; any other of Codex's tools it names has no switch, so the instructions tell the agent not to use it.</p>
+codex exec &lt;the same options&gt; resume &lt;native_ref&gt; - &lt; &lt;turn dir&gt;/prompt.txt     # later turns</code></pre>
+          <p>Codex runs in the session directory. <code>--ignore-user-config</code> keeps it from loading the machine's <code>config.toml</code>, so it loads only the turn's MCP servers; its login still comes from <code>CODEX_HOME</code>. All of the turn's <code>mcp_servers</code> go in one <code>mcp_servers</code> table, each under its quoted <code>name</code>, with its <code>url</code> and, per header, an <code>env_http_headers</code> entry naming the variable <code>CH_MCP_&lt;i&gt;_&lt;j&gt;</code> (server <code>i</code>, header <code>j</code>) of the CLI's environment that holds its value, so no secret is on the command line. Codex starts without a server it can't reach. The instructions go in <code>developer_instructions</code>, a developer message; the prompt file holds the input only. Codex keeps its own tools and runs them without asking. The harness's <code>disabledTools</code> turn off <code>shell</code> and <code>web_search</code> with the two marked lines; for any other tool it names, a line of the instructions tells the agent not to use it. The <code>session</code> event carries the turn's model, since Codex's lines don't name it.</p>
           <table>
             <thead>
-              <tr><th><code>--json</code> event</th><th>Runner events</th></tr>
+              <tr><th><code>--json</code> line</th><th>Runner events</th></tr>
             </thead>
             <tbody>
               <tr><td><code>thread.started</code></td><td><code>session</code> with <code>thread_id</code></td></tr>
-              <tr><td><code>item.started</code> / <code>item.updated</code> / <code>item.completed</code> <code>agent_message</code></td><td><code>item.added</code> message / <code>text.delta</code> of the new text / <code>item.done</code></td></tr>
-              <tr><td><code>item.completed</code> <code>reasoning</code></td><td><code>item.added</code> and <code>item.done</code> reasoning</td></tr>
-              <tr><td><code>item.started</code> <code>mcp_tool_call</code></td><td><code>item.added</code> and <code>item.done</code> function_call</td></tr>
-              <tr><td><code>item.completed</code> <code>mcp_tool_call</code></td><td><code>item.added</code> and <code>item.done</code> function_call_output</td></tr>
-              <tr><td><code>turn.completed</code></td><td><code>turn.ended</code> <code>completed</code> with <code>usage</code></td></tr>
-              <tr><td><code>turn.failed</code>, <code>error</code></td><td><code>turn.ended</code> <code>failed</code> with the message</td></tr>
+              <tr><td><code>item.completed</code> <code>agent_message</code> / <code>reasoning</code></td><td><code>item.added</code> message / reasoning, one <code>text.delta</code> / <code>reasoning.delta</code> of its whole text, <code>item.done</code>; Codex sends them only once complete</td></tr>
+              <tr><td><code>item.started</code> <code>command_execution</code> / <code>mcp_tool_call</code> / <code>web_search</code></td><td><code>item.added</code> and <code>item.done</code> function_call, named <code>shell</code> / the MCP tool's name / <code>web_search</code>, <code>call_id</code> = the item's id</td></tr>
+              <tr><td><code>item.completed</code> of those, and <code>file_change</code></td><td><code>item.added</code> and <code>item.done</code> function_call_output: the command's output, the MCP result's text or its error, the search results; a <code>file_change</code>, which comes only completed, is first a function_call <code>apply_patch</code>, its output the patch's status</td></tr>
+              <tr><td><code>todo_list</code>, <code>collab_tool_call</code>, <code>error</code> items, <code>error</code> lines</td><td>None; an <code>error</code> line does not end the turn</td></tr>
+              <tr><td><code>turn.completed</code></td><td><code>turn.ended</code> <code>completed</code> with <code>usage</code>, <code>total_tokens</code> = input + output</td></tr>
+              <tr><td><code>turn.failed</code></td><td><code>turn.ended</code> <code>failed</code>, <code>provider_error</code> with its message</td></tr>
             </tbody>
           </table>
 
@@ -939,7 +939,7 @@ codex exec resume &lt;native_ref&gt; &lt;the same options&gt; - &lt; &lt;turn di
               <tr><td>DB</td><td>—</td><td></td></tr>
               <tr><td>Redis</td><td>—</td><td></td></tr>
               <tr><td>API</td><td>—</td><td></td></tr>
-              <tr><td>Component</td><td>Codex adapter</td><td>Runner. The <code>codex exec</code> and <code>codex exec resume</code> command lines with the harness's <code>disabledTools</code> and the turn's <code>mcp_servers</code> with their headers in the environment, the instructions in the prompt, the <code>--json</code> normaliser, the thread id as <code>native_ref</code></td></tr>
+              <tr><td>Component</td><td>Codex adapter</td><td>Runner. The <code>codex exec</code> and <code>codex exec resume</code> command lines with the harness's <code>disabledTools</code>, the instructions as <code>developer_instructions</code> and the turn's <code>mcp_servers</code>, their header values in the environment; the <code>--json</code> normaliser, Codex's own tools as function calls; the thread id as <code>native_ref</code></td></tr>
               <tr><td>Story</td><td colspan="2">Everything in features 3 to 6 runs on a <code>codex</code> harness.</td></tr>
             </tbody>
           </table>

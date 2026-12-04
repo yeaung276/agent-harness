@@ -2,6 +2,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { claudeArgs, createClaudeNormaliser } from './claude.ts'
+import { codexArgs, createCodexNormaliser } from './codex.ts'
 import type { StopReason, TurnEnd, TurnStart } from './frames.ts'
 
 const STDERR_LINES = 20
@@ -63,24 +64,38 @@ export const createTurns = ({ home, send }: { home: string; send: Send }) => {
 
       const turnDir = join(home, 'turns', turn.turn_id)
       let proc: Bun.Subprocess<Bun.BunFile, 'pipe', 'pipe'>
+      let normalise: ReturnType<typeof createClaudeNormaliser>
       try {
-        if (turn.base !== 'claude-code') throw new Error(`This runner does not run ${turn.base} yet.`)
+        if (turn.base !== 'claude-code' && turn.base !== 'codex')
+          throw new Error(`This runner does not run ${turn.base} yet.`)
         const sessionDir = join(home, 'sessions', turn.session_id)
         await mkdir(sessionDir, { recursive: true })
         await mkdir(turnDir, { recursive: true })
         const promptPath = join(turnDir, 'prompt.txt')
         await Bun.write(promptPath, turn.input)
-        // the MCP servers' headers carry secrets, so only this user reads the file
-        const mcpConfig = join(turnDir, 'mcp.json')
-        const mcpServers = turn.mcp_servers.map(({ name, transport, ...server }) => [
-          name,
-          { type: transport, ...server },
-        ])
-        await writeFile(mcpConfig, JSON.stringify({ mcpServers: Object.fromEntries(mcpServers) }), { mode: 0o600 })
+        let command: string[]
+        let env: Record<string, string> = {}
+        if (turn.base === 'codex') {
+          const codex = codexArgs(turn)
+          command = ['codex', ...codex.args]
+          env = codex.env
+          normalise = createCodexNormaliser(turn.model ?? '')
+        } else {
+          // the MCP servers' headers carry secrets, so only this user reads the file
+          const mcpConfig = join(turnDir, 'mcp.json')
+          const mcpServers = turn.mcp_servers.map(({ name, transport, ...server }) => [
+            name,
+            { type: transport, ...server },
+          ])
+          await writeFile(mcpConfig, JSON.stringify({ mcpServers: Object.fromEntries(mcpServers) }), { mode: 0o600 })
+          command = ['claude', ...claudeArgs(turn, crypto.randomUUID(), mcpConfig)]
+          normalise = createClaudeNormaliser()
+        }
         // its own process group, so a cancel stops the CLI and everything it started
-        proc = Bun.spawn(['claude', ...claudeArgs(turn, crypto.randomUUID(), mcpConfig)], {
+        proc = Bun.spawn(command, {
           detached: true,
           cwd: sessionDir,
+          env: { ...process.env, ...env },
           stdin: Bun.file(promptPath),
           stdout: 'pipe',
           stderr: 'pipe',
@@ -95,7 +110,6 @@ export const createTurns = ({ home, send }: { home: string; send: Send }) => {
       if (cancelled.has(turn.turn_id)) stopGroup(proc)
       const timeout = setTimeout(() => cancel(turn.turn_id, 'timeout'), turn.timeout_seconds * 1000)
 
-      const normalise = createClaudeNormaliser()
       const stderr = new Response(proc.stderr).text()
       let seq = 0
       let steps = 0
