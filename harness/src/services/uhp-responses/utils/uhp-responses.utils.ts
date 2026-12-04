@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 
 import type { uhpResponses } from '../../../db/schema.ts'
 import { UhpError } from '../../http-error.ts'
+import type { TurnEnd } from '../index.ts'
 
 const RESPONSE_PREFIX = 'resp_'
 const SESSION_PREFIX = 'hsess_'
@@ -61,6 +62,9 @@ export const readInput = (input: unknown) => {
 
   return { items, prompt: textOf(prompt), instructions }
 }
+
+export const toUHPEventType = (end: TurnEnd) =>
+  end.status === 'cancelled' ? 'response.failed' : `response.${end.status}`
 
 export const responseOf = (row: typeof uhpResponses.$inferSelect) => ({
   id: row.id,

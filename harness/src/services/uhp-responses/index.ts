@@ -20,14 +20,24 @@ import {
   responseNotFound,
   responseOf,
   sessionBusy,
+  toUHPEventType,
 } from './utils/uhp-responses.utils.ts'
 
 const log = logger('uhp-responses')
 
 // the fields a task acts on; any other it carries is named in metadata.ignored_fields
-const ACTED_ON = new Set(['input', 'model', 'metadata', 'stream', 'previous_response_id', 'instructions'])
+const ACTED_ON = new Set([
+  'input',
+  'model',
+  'metadata',
+  'stream',
+  'previous_response_id',
+  'instructions',
+  'max_step',
+  'timeout_seconds',
+])
 const KEEP_ALIVE_MS = 15_000
-const TERMINAL_TYPES = new Set(['response.completed', 'response.failed'])
+const TERMINAL_TYPES = new Set(['response.completed', 'response.failed', 'response.incomplete'])
 
 export type TaskBody = {
   input: unknown
@@ -37,15 +47,18 @@ export type TaskBody = {
   instructions?: string
   stream?: boolean
   store?: boolean
+  max_step?: number
+  timeout_seconds?: number
   [field: string]: unknown
 }
 
 export type UhpEvent = { type: string; sequence_number: number } & Record<string, unknown>
 
 export type TurnEnd = {
-  status: 'completed' | 'failed'
+  status: 'completed' | 'failed' | 'cancelled' | 'incomplete'
   output: Record<string, unknown>[]
   error?: { type: string; code: string; message: string; detail?: Record<string, unknown> } | null
+  incompleteDetails?: { reason: string } | null
   usage?: { input_tokens: number; output_tokens: number; total_tokens: number } | null
   model?: string
 }
@@ -58,6 +71,7 @@ export const createUhpResponseService = ({
   tokens,
   eventsTtlSeconds,
   defaultTimeoutSeconds,
+  defaultMaxStep,
   publicUrl,
 }: {
   db: Db
@@ -67,6 +81,7 @@ export const createUhpResponseService = ({
   tokens: ReturnType<typeof createTokenService>
   eventsTtlSeconds: number
   defaultTimeoutSeconds: number
+  defaultMaxStep: number
   publicUrl: string
 }) => {
   const subscriber = redis.duplicate()
@@ -137,6 +152,15 @@ export const createUhpResponseService = ({
     return row
   }
 
+  const cancel = async (id: string) => {
+    const row = await getOrThrow(id)
+    if (row.status !== 'in_progress' || !row.runnerId) return responseOf(row)
+
+    await runners.dispatchFrame(row.runnerId, { type: 'turn.cancel', turn_id: id })
+    log.info({ responseId: id, runnerId: row.runnerId }, 'turn cancel sent')
+    return responseOf(row)
+  }
+
   return {
     appendUHPEvents,
 
@@ -147,6 +171,7 @@ export const createUhpResponseService = ({
           status: end.status,
           output: end.output,
           error: end.error ?? null,
+          incompleteDetails: end.incompleteDetails ?? null,
           usage: end.usage ?? null,
           ...(end.model ? { model: end.model } : {}),
           completedAt: sql`now()`,
@@ -156,7 +181,7 @@ export const createUhpResponseService = ({
       if (!row) return
 
       if (row.runnerId) await runners.releaseSlot(row.runnerId)
-      await appendUHPEvents(id, [{ type: `response.${row.status}`, response: responseOf(row) }])
+      await appendUHPEvents(id, [{ type: toUHPEventType(end), response: responseOf(row) }])
       await redis.expire(eventsKey(id), eventsTtlSeconds)
       log.info({ responseId: id, status: row.status, runnerId: row.runnerId }, 'task ended')
     },
@@ -229,6 +254,8 @@ export const createUhpResponseService = ({
       const id = newResponseId()
       const sessionId = session?.id ?? newSessionId()
       const runModel = model ?? runner.defaultModel
+      const maxStep = body.max_step ?? harness.maxStep ?? defaultMaxStep
+      const timeoutSeconds = body.timeout_seconds ?? harness.timeoutSeconds ?? defaultTimeoutSeconds
       const ignored = Object.keys(body).filter(
         field => !ACTED_ON.has(field) && !(field === 'store' && body.store === true)
       )
@@ -259,6 +286,8 @@ export const createUhpResponseService = ({
                 ...(ignored.length ? { ignored_fields: ignored } : {}),
               },
               runnerId: runner.id,
+              maxStep,
+              timeoutSeconds,
             })
             .onConflictDoNothing()
             .returning()
@@ -285,7 +314,7 @@ export const createUhpResponseService = ({
               ? await tokens.issueTemporaryToken({
                   subject: id,
                   workspaceId: server.url.slice(sandboxUrlOf(publicUrl, '').length),
-                  expiresInSeconds: harness.timeoutSeconds ?? defaultTimeoutSeconds,
+                  expiresInSeconds: timeoutSeconds,
                 })
               : server.auth
             return {
@@ -309,6 +338,8 @@ export const createUhpResponseService = ({
         input: prompt,
         mcp_servers: mcpServers,
         disabled_tools: harness.disabledTools,
+        max_step: maxStep,
+        timeout_seconds: timeoutSeconds,
       })
       log.info({ responseId: id, sessionId, harnessId: harness.id, runnerId: runner.id, userId }, 'task accepted')
 
@@ -347,6 +378,22 @@ export const createUhpResponseService = ({
         db.$count(uhpResponses),
       ])
       return { items, total }
+    },
+
+    cancel,
+
+    cancelSession: async (id: string) => {
+      const [session] = await db.select({ id: uhpSessions.id }).from(uhpSessions).where(eq(uhpSessions.id, id))
+      if (!session) throw new UhpError(404, 'session_not_found', `No session with id '${id}'.`)
+
+      const [running] = await db
+        .select({ id: uhpResponses.id })
+        .from(uhpResponses)
+        .where(and(eq(uhpResponses.sessionId, id), eq(uhpResponses.status, 'in_progress')))
+      if (!running) return { id, status: 'idle' }
+
+      await cancel(running.id)
+      return { id, status: 'cancelled' }
     },
 
     get: async (id: string) => responseOf(await getOrThrow(id)),

@@ -2,9 +2,10 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { claudeArgs, createClaudeNormaliser } from './claude.ts'
-import type { TurnEnd, TurnStart } from './frames.ts'
+import type { StopReason, TurnEnd, TurnStart } from './frames.ts'
 
 const STDERR_LINES = 20
+const KILL_AFTER_MS = 5_000
 
 type Send = (frame: Record<string, unknown>) => void
 
@@ -26,9 +27,33 @@ async function* jsonLines(stream: ReadableStream<Uint8Array>) {
   } catch {}
 }
 
+// signals a CLI's process group, which holds the CLI and every process it started; a group already gone is fine
+const signalGroup = (proc: Bun.Subprocess, signal: NodeJS.Signals) => {
+  try {
+    process.kill(-proc.pid, signal)
+  } catch {}
+}
+
+// SIGTERM to a CLI's process group, SIGKILL if it is still there 5 s later
+const stopGroup = (proc: Bun.Subprocess) => {
+  signalGroup(proc, 'SIGTERM')
+  const kill = setTimeout(() => signalGroup(proc, 'SIGKILL'), KILL_AFTER_MS)
+  proc.exited.then(() => clearTimeout(kill))
+}
+
 // runs one CLI per turn in the session's scratch directory, and sends its events and its end
 export const createTurns = ({ home, send }: { home: string; send: Send }) => {
   const running = new Map<string, Bun.Subprocess>()
+  // each stopped turn and the reason it was first stopped for
+  const cancelled = new Map<string, StopReason>()
+
+  // stops a turn's CLI, now or as soon as it starts; the turn then ends stopped with the first reason
+  const cancel = (turnId: string, reason: StopReason) => {
+    if (cancelled.has(turnId)) return
+    cancelled.set(turnId, reason)
+    const proc = running.get(turnId)
+    if (proc) stopGroup(proc)
+  }
 
   return {
     // runs the turn's CLI and sends turn.accepted, its events and turn.ended; a turn that can't start ends failed
@@ -52,7 +77,9 @@ export const createTurns = ({ home, send }: { home: string; send: Send }) => {
           { type: transport, ...server },
         ])
         await writeFile(mcpConfig, JSON.stringify({ mcpServers: Object.fromEntries(mcpServers) }), { mode: 0o600 })
+        // its own process group, so a cancel stops the CLI and everything it started
         proc = Bun.spawn(['claude', ...claudeArgs(turn, crypto.randomUUID(), mcpConfig)], {
+          detached: true,
           cwd: sessionDir,
           stdin: Bun.file(promptPath),
           stdout: 'pipe',
@@ -64,27 +91,44 @@ export const createTurns = ({ home, send }: { home: string; send: Send }) => {
       }
       running.set(turn.turn_id, proc)
       send({ type: 'turn.accepted', turn_id: turn.turn_id })
+      // a cancel that came before the CLI started
+      if (cancelled.has(turn.turn_id)) stopGroup(proc)
+      const timeout = setTimeout(() => cancel(turn.turn_id, 'timeout'), turn.timeout_seconds * 1000)
 
       const normalise = createClaudeNormaliser()
       const stderr = new Response(proc.stderr).text()
       let seq = 0
+      let steps = 0
       let end: TurnEnd | undefined
       for await (const line of jsonLines(proc.stdout)) {
         const out = normalise(line)
-        for (const event of out.events) send({ type: 'turn.event', turn_id: turn.turn_id, seq: seq++, event })
+        for (const event of out.events) {
+          send({ type: 'turn.event', turn_id: turn.turn_id, seq: seq++, event })
+          // a step is one tool call, of any tool
+          if (event.kind === 'item.added' && event.item.type === 'function_call' && ++steps > turn.max_step)
+            cancel(turn.turn_id, 'max_steps')
+        }
         end ??= out.end
       }
       const exitCode = await proc.exited
+      clearTimeout(timeout)
       running.delete(turn.turn_id)
       await rm(turnDir, { recursive: true, force: true })
+      const reason = cancelled.get(turn.turn_id)
+      if (reason) {
+        cancelled.delete(turn.turn_id)
+        return ended(seq, { outcome: 'stopped', reason })
+      }
 
       // a CLI that exits without a result line fails the turn with the end of its stderr
       const tail = (await stderr).trim().split('\n').slice(-STDERR_LINES).join('\n')
       ended(seq, end ?? failed(tail || `claude exited ${exitCode}`))
     },
 
+    cancel,
+
     stopAll: () => {
-      for (const proc of running.values()) proc.kill()
+      for (const proc of running.values()) signalGroup(proc, 'SIGTERM')
     },
   }
 }

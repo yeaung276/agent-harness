@@ -75,6 +75,7 @@ export const run = async (options: RunnerOptions) => {
           const frame = JSON.parse(String(event.data))
           if (frame.type === 'turn.start')
             return void turns.start(frame as TurnStart).catch(err => log(`turn ${frame.turn_id} failed: ${err}`))
+          if (frame.type === 'turn.cancel') return turns.cancel(frame.turn_id, 'cancelled')
           if (frame.type !== 'welcome') return
 
           retryMs = FIRST_RETRY_MS

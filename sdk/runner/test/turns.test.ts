@@ -18,6 +18,11 @@ while [ $# -gt 0 ]; do
 done
 pwd > "$FAKE_CLAUDE_DIR/cwd"
 cat > "$FAKE_CLAUDE_DIR/stdin"
+if [ -n "$FAKE_CLAUDE_HANG" ]; then
+  [ "$FAKE_CLAUDE_HANG" = ignore-term ] && trap '' TERM
+  sleep 60 & echo $! > "$FAKE_CLAUDE_DIR/child"
+  wait
+fi
 if [ -n "$FAKE_CLAUDE_FAIL" ]; then echo "starting" >&2; echo "not logged in" >&2; exit 1; fi
 cat "${FIXTURE}"
 `
@@ -49,6 +54,8 @@ const turnOf = (fields: Partial<TurnStart> = {}): TurnStart => ({
     },
   ],
   disabled_tools: ['WebSearch'],
+  max_step: 400,
+  timeout_seconds: 7200,
   ...fields,
 })
 
@@ -64,6 +71,47 @@ console.log(JSON.stringify(frames))`
     stdout: 'pipe',
   })
   return JSON.parse(await new Response(proc.stdout).text()) as Record<string, any>[]
+}
+
+// runs one turn whose claude hangs, cancels it once it is accepted, for timeout and then for cancelled, and returns
+// the frames it sent and how long the cancel took to end the turn
+const runCancelled = async (turn: TurnStart, hang: 'yes' | 'ignore-term') => {
+  const script = `import { createTurns } from ${JSON.stringify(TURNS_MODULE)}
+const frames = []
+let accepted
+const ready = new Promise(resolve => (accepted = resolve))
+const turns = createTurns({ home: ${JSON.stringify(home)}, send: frame => {
+  frames.push(frame)
+  if (frame.type === 'turn.accepted') accepted()
+} })
+const started = turns.start(${JSON.stringify(turn)})
+await ready
+await Bun.sleep(300)
+const at = Date.now()
+turns.cancel(${JSON.stringify(turn.turn_id)}, 'timeout')
+turns.cancel(${JSON.stringify(turn.turn_id)}, 'cancelled')
+await started
+console.log(JSON.stringify({ frames, ms: Date.now() - at }))`
+  const proc = Bun.spawn([process.execPath, '-e', script], {
+    env: {
+      ...process.env,
+      PATH: `${join(dir, 'bin')}:${process.env.PATH}`,
+      FAKE_CLAUDE_DIR: dir,
+      FAKE_CLAUDE_HANG: hang,
+    },
+    stdout: 'pipe',
+  })
+  return JSON.parse(await new Response(proc.stdout).text()) as { frames: Record<string, any>[]; ms: number }
+}
+
+// whether a process is still there
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
 }
 
 describe('createTurns', () => {
@@ -108,6 +156,103 @@ describe('createTurns', () => {
       model: 'claude-haiku-5-5',
     })
     expect(await readdir(join(home, 'turns'))).toEqual([])
+  })
+
+  test("a cancel stops the CLI and what it started with SIGTERM to its process group; the turn ends stopped with the first cancel's reason", async () => {
+    const turn = turnOf()
+
+    const { frames, ms } = await runCancelled(turn, 'yes')
+
+    expect(frames[0]).toEqual({ type: 'turn.accepted', turn_id: turn.turn_id })
+    expect(frames.at(-1)).toEqual({
+      type: 'turn.ended',
+      turn_id: turn.turn_id,
+      seq: 0,
+      outcome: 'stopped',
+      reason: 'timeout',
+    })
+    expect(ms).toBeLessThan(2_000)
+    expect(alive(Number(await Bun.file(join(dir, 'child')).text()))).toBe(false)
+    expect(await readdir(join(home, 'turns'))).toEqual([])
+  })
+
+  test('a CLI that ignores SIGTERM is killed 5 s later; the turn ends stopped', async () => {
+    const turn = turnOf()
+
+    const { frames, ms } = await runCancelled(turn, 'ignore-term')
+
+    expect(frames.at(-1)).toEqual({
+      type: 'turn.ended',
+      turn_id: turn.turn_id,
+      seq: 0,
+      outcome: 'stopped',
+      reason: 'timeout',
+    })
+    expect(ms).toBeGreaterThanOrEqual(5_000)
+    expect(alive(Number(await Bun.file(join(dir, 'child')).text()))).toBe(false)
+  }, 15_000)
+
+  test('a cancel that comes before the CLI started stops it as soon as it starts; the turn ends stopped cancelled', async () => {
+    const turn = turnOf()
+    const script = `import { createTurns } from ${JSON.stringify(TURNS_MODULE)}
+const frames = []
+const turns = createTurns({ home: ${JSON.stringify(home)}, send: frame => frames.push(frame) })
+const at = Date.now()
+const started = turns.start(${JSON.stringify(turn)})
+turns.cancel(${JSON.stringify(turn.turn_id)}, 'cancelled')
+await started
+console.log(JSON.stringify({ frames, ms: Date.now() - at }))`
+    const proc = Bun.spawn([process.execPath, '-e', script], {
+      env: {
+        ...process.env,
+        PATH: `${join(dir, 'bin')}:${process.env.PATH}`,
+        FAKE_CLAUDE_DIR: dir,
+        FAKE_CLAUDE_HANG: 'yes',
+      },
+      stdout: 'pipe',
+    })
+
+    const { frames, ms } = JSON.parse(await new Response(proc.stdout).text())
+
+    expect(frames).toEqual([
+      { type: 'turn.accepted', turn_id: turn.turn_id },
+      { type: 'turn.ended', turn_id: turn.turn_id, seq: 0, outcome: 'stopped', reason: 'cancelled' },
+    ])
+    expect(ms).toBeLessThan(2_000)
+    expect(await readdir(join(home, 'turns'))).toEqual([])
+  })
+
+  test('a turn with as many tool calls as max_step ends completed', async () => {
+    const turn = turnOf({ max_step: 1 })
+
+    const frames = await run(turn)
+
+    expect(
+      frames.filter(frame => frame.event?.item?.type === 'function_call' && frame.event.kind === 'item.added')
+    ).toHaveLength(1)
+    expect(frames.at(-1)).toMatchObject({ type: 'turn.ended', outcome: 'completed' })
+  })
+
+  test('a tool call past max_step stops the turn; it ends stopped with max_steps', async () => {
+    const turn = turnOf({ max_step: 0 })
+
+    const frames = await run(turn)
+
+    expect(frames.at(-1)).toMatchObject({ type: 'turn.ended', outcome: 'stopped', reason: 'max_steps' })
+  })
+
+  test('a turn past timeout_seconds is stopped; it ends stopped with timeout', async () => {
+    const turn = turnOf({ timeout_seconds: 1 })
+
+    const frames = await run(turn, { FAKE_CLAUDE_HANG: 'yes' })
+
+    expect(frames.at(-1)).toEqual({
+      type: 'turn.ended',
+      turn_id: turn.turn_id,
+      seq: 0,
+      outcome: 'stopped',
+      reason: 'timeout',
+    })
   })
 
   test('a later turn resumes the native session', async () => {

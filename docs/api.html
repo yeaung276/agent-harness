@@ -1763,7 +1763,7 @@
 <details class="route">
   <summary><span class="method post">POST</span><code class="route-path">/api/v1/responses/{id}/cancel</code><span class="route-summary">Stop a task</span></summary>
   <div class="route-body">
-<p>Sends <code>turn.cancel</code> with <code>reason: "cancelled"</code> and answers within 1 s with the response: terminal when the runner confirmed in that time, <code>in_progress</code> otherwise. A terminal response is returned unchanged.</p>
+<p>Sends <code>turn.cancel</code> to the response's runner and answers at once with the response, <code>in_progress</code>; it ends <code>cancelled</code> once the runner stops the turn, as its stream or <code>GET</code> shows. A terminal response is returned unchanged.</p>
 <h4>Errors</h4>
 <p><code>404 response_not_found</code>.</p>
   </div>

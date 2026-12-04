@@ -35,6 +35,7 @@ describe('loadConfig', () => {
       PLACEMENT_MIN_FREE_MEMORY_MB: 128,
       UHP_EVENTS_TTL_SECONDS: 3600,
       UHP_DEFAULT_TIMEOUT_SECONDS: 7200,
+      UHP_DEFAULT_MAX_STEP: 400,
       ...required,
     })
   })

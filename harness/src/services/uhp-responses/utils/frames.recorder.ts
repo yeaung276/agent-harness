@@ -49,7 +49,8 @@ const TurnEnded = Type.Object({
   type: Type.Literal('turn.ended'),
   turn_id: Type.String({ minLength: 1 }),
   seq: Type.Integer({ minimum: 0 }),
-  outcome: Type.Union([Type.Literal('completed'), Type.Literal('failed')]),
+  outcome: Type.Union([Type.Literal('completed'), Type.Literal('failed'), Type.Literal('stopped')]),
+  reason: Type.Optional(Type.Union([Type.Literal('cancelled'), Type.Literal('max_steps'), Type.Literal('timeout')])),
   error: Type.Optional(
     Type.Object({
       code: Type.Union([Type.Literal('harness_error'), Type.Literal('provider_error')]),

@@ -211,6 +211,8 @@ export const uhpResponses = pgTable(
     usage: jsonb('usage').$type<{ input_tokens: number; output_tokens: number; total_tokens: number }>(),
     metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
     runnerId: uuid('runner_id').references(() => runners.id, { onDelete: 'set null' }),
+    maxStep: integer('max_step'),
+    timeoutSeconds: integer('timeout_seconds'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     completedAt: timestamp('completed_at', { withTimezone: true }),
   },

@@ -2,7 +2,7 @@ import type { OutgoingHttpHeaders } from 'node:http'
 
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 
-import { ResponseBody, ResponseParams } from './schemas/uhp-responses.ts'
+import { ResponseBody, ResponseParams, SessionParams } from './schemas/uhp-responses.ts'
 
 export const uhpResponses: FastifyPluginAsyncTypebox = async app => {
   app.post('/responses', { schema: { body: ResponseBody } }, async (request, reply) => {
@@ -37,5 +37,13 @@ export const uhpResponses: FastifyPluginAsyncTypebox = async app => {
 
   app.get('/responses/:id/input_items', { schema: { params: ResponseParams } }, async request =>
     app.uhp.responses.inputItems(request.params.id)
+  )
+
+  app.post('/responses/:id/cancel', { schema: { params: ResponseParams } }, async request =>
+    app.uhp.responses.cancel(request.params.id)
+  )
+
+  app.post('/sessions/:id/cancel', { schema: { params: SessionParams } }, async request =>
+    app.uhp.responses.cancelSession(request.params.id)
   )
 }

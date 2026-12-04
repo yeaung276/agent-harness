@@ -17,6 +17,8 @@ const turnOf = (fields: Partial<TurnStart> = {}): TurnStart => ({
   input: 'Say hi',
   mcp_servers: [],
   disabled_tools: [],
+  max_step: 400,
+  timeout_seconds: 7200,
   ...fields,
 })
 

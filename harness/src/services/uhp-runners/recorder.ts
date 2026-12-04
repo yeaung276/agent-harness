@@ -2,6 +2,7 @@ import { logger } from '../../logger.ts'
 import type { createUhpResponseService } from '../uhp-responses/index.ts'
 import type { TurnFrame } from '../uhp-responses/utils/frames.recorder.ts'
 import { createTurnState } from '../uhp-responses/utils/turn.utils.ts'
+import { toFinishStatus } from './utils/recorder.utils.ts'
 
 const log = logger('turn-recorder')
 
@@ -25,7 +26,7 @@ export const createUhpTurnRecorder = ({ responses }: { responses: ReturnType<typ
 
     if (frame.type !== 'turn.ended') return
     await responses.finishUHPResponse(turn.id, {
-      status: frame.outcome,
+      ...toFinishStatus(frame),
       output: turn.state.output(),
       usage: frame.usage ?? null,
       model: frame.model,

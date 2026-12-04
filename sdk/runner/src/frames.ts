@@ -10,7 +10,17 @@ export type TurnStart = {
   input: string
   mcp_servers: { name: string; url: string; transport: 'http' | 'sse'; headers: Record<string, string> }[]
   disabled_tools: string[]
+  max_step: number
+  timeout_seconds: number
 }
+
+export type TurnCancel = {
+  type: 'turn.cancel'
+  turn_id: string
+}
+
+// why a turn was stopped: a client's cancel, or a spent step or time budget
+export type StopReason = 'cancelled' | 'max_steps' | 'timeout'
 
 export type RunnerItem =
   | { type: 'message'; content: { type: 'output_text'; text: string }[] }
@@ -24,7 +34,8 @@ export type RunnerEvent =
   | { kind: 'text.delta' | 'reasoning.delta' | 'arguments.delta'; index: number; delta: string }
 
 export type TurnEnd = {
-  outcome: 'completed' | 'failed'
+  outcome: 'completed' | 'failed' | 'stopped'
+  reason?: StopReason
   error?: { code: 'harness_error' | 'provider_error'; message: string }
   usage?: { input_tokens: number; output_tokens: number; total_tokens: number }
   model?: string

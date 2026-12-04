@@ -461,8 +461,8 @@
               <tr><th>Budget</th><th>Enforced by</th></tr>
             </thead>
             <tbody>
-              <tr><td><code>max_step</code></td><td>The MCP server counts each <code>tools/call</code> made with the turn's temporary token in <code>uhp:turn:&lt;resp&gt;</code>. The call past the budget is not run: it answers <code>isError: true</code>, "the step budget of N tool calls is spent", and the server sends <code>turn.cancel</code> with <code>reason: "max_steps"</code>.</td></tr>
-              <tr><td><code>timeout_seconds</code></td><td>The pod holding the runner's socket arms a timer at <code>created_at + timeout_seconds</code>, again on whichever pod the runner reconnects to; when it fires it sends <code>turn.cancel</code> with <code>reason: "timeout"</code>.</td></tr>
+              <tr><td><code>max_step</code></td><td>The runner, from <code>turn.start</code>, counts each tool call of the turn, a <code>function_call</code> item in its events, whatever the tool. Past the budget it stops the CLI and ends the turn <code>stopped</code> with <code>reason: "max_steps"</code>; the call past the budget may have started before the CLI stops.</td></tr>
+              <tr><td><code>timeout_seconds</code></td><td>The runner, from <code>turn.start</code>, arms a timer when the CLI starts; when it fires it stops the CLI and ends the turn <code>stopped</code> with <code>reason: "timeout"</code>.</td></tr>
             </tbody>
           </table>
 
@@ -474,10 +474,9 @@
             <tbody>
               <tr><td><code>turn.ended</code> <code>completed</code></td><td><code>completed</code></td><td>—</td></tr>
               <tr><td><code>turn.ended</code> <code>failed</code></td><td><code>failed</code></td><td><code>error.type: "harness_error"</code>, <code>code</code> <code>harness_error</code> or <code>provider_error</code> as the runner reports, <code>message</code> from the CLI's error</td></tr>
-              <tr><td><code>turn.ended</code> <code>stopped</code> after <code>turn.cancel</code> <code>cancelled</code></td><td><code>cancelled</code></td><td><code>error: null</code></td></tr>
-              <tr><td><code>turn.ended</code> <code>stopped</code> after <code>turn.cancel</code> <code>max_steps</code></td><td><code>incomplete</code></td><td><code>incomplete_details.reason: "max_steps"</code></td></tr>
-              <tr><td><code>turn.ended</code> <code>stopped</code> after <code>turn.cancel</code> <code>timeout</code></td><td><code>incomplete</code></td><td><code>incomplete_details.reason: "timeout"</code></td></tr>
-              <tr><td>No <code>turn.ended</code> 10 s after <code>turn.cancel</code></td><td>as the cancel's reason above</td><td>Set by the server; a later <code>turn.ended</code> is dropped</td></tr>
+              <tr><td><code>turn.ended</code> <code>stopped</code>, <code>reason: "cancelled"</code></td><td><code>cancelled</code></td><td><code>error: null</code></td></tr>
+              <tr><td><code>turn.ended</code> <code>stopped</code>, <code>reason: "max_steps"</code></td><td><code>incomplete</code></td><td><code>incomplete_details.reason: "max_steps"</code></td></tr>
+              <tr><td><code>turn.ended</code> <code>stopped</code>, <code>reason: "timeout"</code></td><td><code>incomplete</code></td><td><code>incomplete_details.reason: "timeout"</code></td></tr>
               <tr><td>No <code>turn.accepted</code> 10 s after <code>turn.start</code>, or the runner gone for <code>UHP_RUNNER_GRACE_MS</code></td><td><code>failed</code></td><td><code>error.type: "server_error"</code>, <code>code: "ch_runner_lost"</code>, <code>detail: { "reason": "interrupted", "workspace": "kept", "effects_may_repeat": true }</code></td></tr>
             </tbody>
           </table>
@@ -594,7 +593,7 @@
               <tr><td><code>status</code></td><td><code>bases</code>, <code>slots</code></td><td>When a base's version or readiness changes; the runner checks every 5 min</td></tr>
               <tr><td><code>turn.accepted</code></td><td><code>turn_id</code></td><td>Once the CLI is spawned</td></tr>
               <tr><td><code>turn.event</code></td><td><code>turn_id</code>, <code>seq</code>, <code>event</code></td><td>Each runner event, <code>seq</code> from 0</td></tr>
-              <tr><td><code>turn.ended</code></td><td><code>turn_id</code>, <code>seq</code>, <code>outcome</code>, <code>error?</code>, <code>usage?</code>, <code>model?</code></td><td>When the CLI exits; <code>seq</code> is the next after the last event</td></tr>
+              <tr><td><code>turn.ended</code></td><td><code>turn_id</code>, <code>seq</code>, <code>outcome</code>, <code>reason?</code>, <code>error?</code>, <code>usage?</code>, <code>model?</code></td><td>When the CLI exits; <code>seq</code> is the next after the last event; <code>reason</code>, for <code>outcome: "stopped"</code>, is why it was first stopped: <code>cancelled</code> for <code>turn.cancel</code>, <code>max_steps</code> or <code>timeout</code> for a spent budget</td></tr>
             </tbody>
           </table>
 <pre class="schema"><code>{ "type": "hello",
@@ -635,8 +634,8 @@
             </thead>
             <tbody>
               <tr><td><code>welcome</code></td><td><code>runner_id</code>, <code>name</code>, <code>resume</code>: <code>[{ turn_id, acked_seq }]</code>, <code>cancel</code>: <code>[turn_id]</code></td><td>Answer to <code>hello</code>. <code>cancel</code> lists active turns the server no longer runs.</td></tr>
-              <tr><td><code>turn.start</code></td><td><code>turn_id</code>, <code>session_id</code>, <code>base</code>, <code>model</code>, <code>native_ref</code>, <code>history</code>, <code>instructions</code>, <code>input</code>, <code>mcp_servers</code>, <code>disabled_tools</code></td><td>A turn for this runner</td></tr>
-              <tr><td><code>turn.cancel</code></td><td><code>turn_id</code>, <code>reason</code>: <code>cancelled</code>, <code>max_steps</code> or <code>timeout</code></td><td>Stop the turn's CLI</td></tr>
+              <tr><td><code>turn.start</code></td><td><code>turn_id</code>, <code>session_id</code>, <code>base</code>, <code>model</code>, <code>native_ref</code>, <code>history</code>, <code>instructions</code>, <code>input</code>, <code>mcp_servers</code>, <code>disabled_tools</code>, <code>max_step</code>, <code>timeout_seconds</code></td><td>A turn for this runner, with its budgets</td></tr>
+              <tr><td><code>turn.cancel</code></td><td><code>turn_id</code></td><td>Stop the turn's CLI: a client cancelled it</td></tr>
               <tr><td><code>ack</code></td><td><code>turn_id</code>, <code>seq</code></td><td>After the event with <code>seq</code> is stored; the runner drops events up to it</td></tr>
             </tbody>
           </table>
@@ -771,7 +770,7 @@ codex exec resume &lt;native_ref&gt; &lt;the same options&gt; - &lt; &lt;turn di
           </table>
 
           <h3>Stopping a CLI</h3>
-          <p>The runner starts each CLI in its own process group. On <code>turn.cancel</code> it sends <code>SIGTERM</code> to the group, <code>SIGKILL</code> 5 s later if it is still there, then sends <code>turn.ended</code> with <code>outcome: "stopped"</code>. A CLI that exits non-zero without a result line ends the turn <code>failed</code> with the last 20 lines of its stderr as the message.</p>
+          <p>The runner starts each CLI in its own process group. On <code>turn.cancel</code>, or a spent step or time budget, it sends <code>SIGTERM</code> to the group, <code>SIGKILL</code> 5 s later if it is still there, then sends <code>turn.ended</code> with <code>outcome: "stopped"</code> and the <code>reason</code> it was first stopped for. A CLI that exits non-zero without a result line ends the turn <code>failed</code> with the last 20 lines of its stderr as the message.</p>
         </section>
 
         <section class="doc-section" id="configuration">
@@ -919,14 +918,14 @@ codex exec resume &lt;native_ref&gt; &lt;the same options&gt; - &lt; &lt;turn di
             </thead>
             <tbody>
               <tr><td>DB</td><td><code>uhp_responses.max_step</code>, <code>timeout_seconds</code></td><td>New columns: the turn's budgets</td></tr>
-              <tr><td>Redis</td><td><code>uhp:turn:&lt;respId&gt;</code></td><td>New hash: <code>runner_id</code>; <code>steps</code>, one per <code>tools/call</code> with the turn's temporary token; and <code>cancel_reason</code></td></tr>
-              <tr><td>API</td><td><code>POST /api/v1/responses/{id}/cancel</code></td><td>Sets <code>cancel_reason</code>, sends <code>turn.cancel</code> through <code>uhp:frames</code>, answers within 1 s with the row</td></tr>
+              <tr><td>Redis</td><td>—</td><td></td></tr>
+              <tr><td>API</td><td><code>POST /api/v1/responses/{id}/cancel</code></td><td>Sends <code>turn.cancel</code> through <code>uhp:frames</code>, answers the row at once</td></tr>
               <tr><td></td><td><code>POST /api/v1/sessions/{id}/cancel</code></td><td>The same, for the session's <code>in_progress</code> response</td></tr>
               <tr><td></td><td>Frame <code>turn.cancel</code></td><td>Stop a turn's CLI, with its reason</td></tr>
-              <tr><td>Component</td><td>step budget</td><td>MCP server. Refuses the call past <code>max_step</code> and cancels with <code>max_steps</code></td></tr>
-              <tr><td></td><td>turn timer</td><td>Server pod holding the runner's socket. Cancels with <code>timeout</code> at <code>created_at + timeout_seconds</code></td></tr>
-              <tr><td></td><td>cancel fallback</td><td>Turn recorder. Ends the turn itself 10 s after <code>turn.cancel</code> with no <code>turn.ended</code></td></tr>
-              <tr><td></td><td>process stop</td><td>Runner. <code>SIGTERM</code> to the CLI's process group, <code>SIGKILL</code> 5 s later, then <code>turn.ended</code> <code>stopped</code></td></tr>
+              <tr><td>Component</td><td>step budget</td><td>Runner. Counts each tool call of the turn and stops it with <code>max_steps</code> past <code>max_step</code> from <code>turn.start</code></td></tr>
+              <tr><td></td><td>turn timer</td><td>Runner. Stops the turn with <code>timeout</code> <code>timeout_seconds</code> after its CLI starts</td></tr>
+              <tr><td></td><td>turn recorder</td><td>Updated: ends a <code>stopped</code> turn <code>cancelled</code>, or <code>incomplete</code> with its <code>max_steps</code> or <code>timeout</code> reason</td></tr>
+              <tr><td></td><td>process stop</td><td>Runner. <code>SIGTERM</code> to the CLI's process group, <code>SIGKILL</code> 5 s later, then <code>turn.ended</code> <code>stopped</code> with the first cancel's <code>reason</code></td></tr>
               <tr><td>Story</td><td colspan="2">A client stops a running task, and a cancel of a finished one changes nothing. A task past its step or time budget ends <code>incomplete</code> with the reason. Conformance C-02, C-03, T-12.</td></tr>
             </tbody>
           </table>
@@ -952,7 +951,7 @@ codex exec resume &lt;native_ref&gt; &lt;the same options&gt; - &lt; &lt;turn di
             </thead>
             <tbody>
               <tr><td>DB</td><td><code>uhp_responses.last_sequence</code></td><td>New column: the terminal event's <code>sequence_number</code></td></tr>
-              <tr><td>Redis</td><td><code>uhp:turn:&lt;respId&gt;</code></td><td>Updated: adds <code>runner_seq</code>, the last runner event stored</td></tr>
+              <tr><td>Redis</td><td><code>uhp:turn:&lt;respId&gt;</code></td><td>New hash: <code>runner_id</code>, and <code>runner_seq</code>, the last runner event stored</td></tr>
               <tr><td></td><td><code>uhp:sweeper</code></td><td>New string: the pod running the turn sweeper. 30 s</td></tr>
               <tr><td>API</td><td><code>GET /api/v1/responses/{id}?stream=true</code></td><td>Streams <code>uhp:events</code> after <code>starting_after</code> or <code>Last-Event-ID</code>; after the stream expires, the terminal event alone</td></tr>
               <tr><td></td><td><code>POST /api/v1/responses</code></td><td>Updated: <code>background: true</code> answers the <code>in_progress</code> row once <code>turn.start</code> is sent</td></tr>

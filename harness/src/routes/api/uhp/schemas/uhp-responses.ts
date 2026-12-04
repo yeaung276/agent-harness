@@ -11,8 +11,12 @@ export const ResponseBody = Type.Object(
     instructions: Type.Optional(Type.String()),
     stream: Type.Optional(Type.Boolean()),
     store: Type.Optional(Type.Boolean()),
+    max_step: Type.Optional(Type.Integer({ minimum: 1 })),
+    timeout_seconds: Type.Optional(Type.Integer({ minimum: 1 })),
   },
   { additionalProperties: true }
 )
 
 export const ResponseParams = Type.Object({ id: Type.String() })
+
+export const SessionParams = Type.Object({ id: Type.String() })
