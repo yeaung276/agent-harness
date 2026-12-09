@@ -1,9 +1,10 @@
-import { chmod, mkdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { access, chmod, mkdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { homedir, hostname, tmpdir, userInfo } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
-import { styleText } from 'node:util'
+import { dirname, join, resolve, sep } from 'node:path'
+import { promisify, styleText } from 'node:util'
 
-import pkg from '../package.json' with { type: 'json' }
 import { detectBases, HELP } from './bases.ts'
 import { checkConnection, type RunnerOptions } from './connection.ts'
 
@@ -12,22 +13,19 @@ const LOG_FILE = 'runner.log'
 const NAME = 'code-harness-runner'
 const LAUNCHD_LABEL = 'com.code-harness.runner'
 const SYSTEMD_UNIT = `${NAME}.service`
-const ENTRY = join(import.meta.dirname, 'index.ts')
+const { version } = createRequire(import.meta.url)('../package.json') as { version: string }
+const execFileAsync = promisify(execFile)
 
 type Service = {
-  // where the service is defined
   file: (home: string) => string
-  // the service file, running command with PATH as it was at install
   content: (command: string[], PATH: string, home: string) => string
   register: (file: string) => string[][]
   unregister: string[][]
-  // what install prints about the service
   lines: (file: string, home: string) => [string, string][]
 }
 
 const xml = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
-// a user's service on each OS, started at the user's login: the CLIs' logins are the user's
 const SERVICES: Partial<Record<NodeJS.Platform, Service>> = {
   darwin: {
     file: () => join(homedir(), 'Library', 'LaunchAgents', `${LAUNCHD_LABEL}.plist`),
@@ -125,17 +123,18 @@ WantedBy=default.target
 
 const show = (label: string, value: string) => console.log(`${styleText('dim', label.padEnd(9))}${value}`)
 
-// runs a service manager's command; resolves its exit code and what it wrote to stderr
-const exec = async (command: string[]) => {
-  const proc = Bun.spawn(command, { stdin: 'ignore', stdout: 'ignore', stderr: 'pipe' })
-  const [stderr, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited])
-  return { code, stderr: stderr.trim() }
-}
+const exec = (command: string[]): Promise<{ code?: number | string; stderr: string }> =>
+  execFileAsync(command[0]!, command.slice(1)).then(
+    () => ({ code: 0, stderr: '' }),
+    (err: { code?: number | string; stderr?: string }) => ({ code: err.code, stderr: String(err.stderr ?? '').trim() })
+  )
 
-// stops and unregisters the service and removes its file; resolves whether its file was there
 const removeService = async (service: Service, file: string) => {
-  const existed = await Bun.file(file).exists()
-  for (const command of service.unregister) await exec(command).catch(() => {})
+  const existed = await access(file).then(
+    () => true,
+    () => false
+  )
+  for (const command of service.unregister) await exec(command)
   await rm(file, { force: true })
   return existed
 }
@@ -146,18 +145,16 @@ const serviceOf = () => {
   return service
 }
 
-// checks the CLIs and the token, saves the options in <home>/runner.json and registers the service, which runs the
-// runner with --home from each login
 export const install = async (options: RunnerOptions) => {
   const service = serviceOf()
-  // bunx runs a copy in the temp directory, which the OS clears
-  if ((await realpath(ENTRY)).startsWith(await realpath(tmpdir())))
-    throw new Error(`install needs a global install. Run: bun add -g @code-harness/runner
+  const entry = await realpath(process.argv[1]!)
+  if (entry.startsWith(await realpath(tmpdir())) || entry.includes(`${sep}_npx${sep}`))
+    throw new Error(`install needs a global install. Run: npm i -g @code-harness/runner
 then: code-harness-runner install --server … --token …`)
   const home = resolve(options.home)
 
   const bases = await detectBases(options.bases, options.models)
-  console.log(`${styleText('bold', NAME)} ${pkg.version}`)
+  console.log(`${styleText('bold', NAME)} ${version}`)
   show('server', options.server)
   show('host', `${hostname()} (${process.platform}-${process.arch})`)
   show('slots', String(options.slots))
@@ -175,7 +172,6 @@ then: code-harness-runner install --server … --token …`)
   }
   if (!bases.some(base => base.ready)) throw new Error('No base is ready to run turns; nothing installed')
 
-  // the server would close a running service's connection for the check's, as a newer one with the same token
   const file = service.file(home)
   await removeService(service, file)
   const name = await checkConnection(options, bases).catch(err => {
@@ -183,7 +179,6 @@ then: code-harness-runner install --server … --token …`)
   })
   console.log(styleText('green', `connected to ${options.server} as ${name}`))
 
-  // the token is in it, so only this user reads it
   const config = join(home, CONFIG_FILE)
   await mkdir(home, { recursive: true })
   await writeFile(
@@ -205,7 +200,7 @@ then: code-harness-runner install --server … --token …`)
   show('saved', config)
 
   await mkdir(dirname(file), { recursive: true })
-  await writeFile(file, service.content([process.execPath, ENTRY, '--home', home], process.env.PATH ?? '', home))
+  await writeFile(file, service.content([process.execPath, entry, '--home', home], process.env.PATH ?? '', home))
   for (const command of service.register(file)) {
     const { code, stderr } = await exec(command)
     if (code !== 0) throw new Error(`${command.join(' ')} exited ${code}: ${stderr}`)
@@ -213,7 +208,6 @@ then: code-harness-runner install --server … --token …`)
   for (const [label, value] of service.lines(file, home)) show(label, value)
 }
 
-// stops and unregisters the service, and removes the options install saved
 export const uninstall = async (options: { home: string }) => {
   const service = serviceOf()
   const home = resolve(options.home)
@@ -221,7 +215,10 @@ export const uninstall = async (options: { home: string }) => {
   const config = join(home, CONFIG_FILE)
 
   const hadService = await removeService(service, file)
-  const hadConfig = await Bun.file(config).exists()
+  const hadConfig = await access(config).then(
+    () => true,
+    () => false
+  )
   await rm(config, { force: true })
 
   if (!hadService && !hadConfig) return console.log('No runner is installed')

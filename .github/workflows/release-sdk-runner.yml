@@ -18,7 +18,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    defaults:
+      run:
+        working-directory: sdk/runner
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - run: bun install --frozen-lockfile
+
+      - run: bun run typecheck
+
+      - run: bun run test
+
   publish:
+    needs: test
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -40,10 +66,7 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      - run: bun run typecheck
-
-      # the package is its TypeScript source, run by bun, so there is no build
-      - run: bun run test
+      - run: bun run build
 
       # a version is published once: when sdk/runner/package.json has one that isn't on npm yet
       - id: version

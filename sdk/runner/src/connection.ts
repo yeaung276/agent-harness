@@ -1,6 +1,7 @@
+import { createRequire } from 'node:module'
 import { constants, hostname } from 'node:os'
+import { setTimeout as sleep } from 'node:timers/promises'
 
-import pkg from '../package.json' with { type: 'json' }
 import { type Base, detectBases } from './bases.ts'
 import type { TurnStart } from './frames.ts'
 import { createTurns } from './turns.ts'
@@ -11,6 +12,7 @@ const MAX_RETRY_MS = 30_000
 const JITTER = 0.2
 const STATUS_EVERY_MS = 5 * 60_000
 const SERVER_RESTARTING = 1012
+const { version } = createRequire(import.meta.url)('../package.json') as { version: string }
 // closes after which the server will not take this runner again
 const FINAL_CLOSES: Record<number, string> = {
   4401: 'The server refused the runner token: the runner was deleted, or the token is wrong',
@@ -28,7 +30,6 @@ export type RunnerOptions = {
 
 const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`)
 
-// connects once, says hello and closes at the welcome; resolves the runner's name, or rejects with why it got none
 export const checkConnection = (options: RunnerOptions, bases: Base[]) =>
   new Promise<string>((resolve, reject) => {
     const url = new URL('/uhp/runner', options.server)
@@ -41,7 +42,7 @@ export const checkConnection = (options: RunnerOptions, bases: Base[]) =>
       socket.send(
         JSON.stringify({
           type: 'hello',
-          runner_version: pkg.version,
+          runner_version: version,
           hostname: hostname(),
           os: `${process.platform}-${process.arch}`,
           slots: options.slots,
@@ -104,7 +105,7 @@ export const run = async (options: RunnerOptions) => {
           current.send(
             JSON.stringify({
               type: 'hello',
-              runner_version: pkg.version,
+              runner_version: version,
               hostname: hostname(),
               os: `${process.platform}-${process.arch}`,
               slots: options.slots,
@@ -143,7 +144,7 @@ export const run = async (options: RunnerOptions) => {
 
       const delayMs = Math.round(retryMs * (1 + Math.random() * JITTER))
       log(`disconnected (${code}); reconnecting in ${delayMs} ms`)
-      await Bun.sleep(delayMs)
+      await sleep(delayMs)
       retryMs = Math.min(retryMs * 2, MAX_RETRY_MS)
     }
   } finally {

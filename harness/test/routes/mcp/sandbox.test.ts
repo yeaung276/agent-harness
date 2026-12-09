@@ -333,7 +333,6 @@ describe('sandbox MCP server, with a temporary token', () => {
     expect((await initialize(other, token)).status).toBe(401)
     expect((await initialize(id)).status).toBe(401)
 
-    // differs from the app's key in its first digit, whatever key the environment gives the app
     const otherKey = createTokenService({
       db: app.db,
       dataEncryptionKey: (config.DATA_ENCRYPTION_KEY[0] === '0' ? '1' : '0') + config.DATA_ENCRYPTION_KEY.slice(1),

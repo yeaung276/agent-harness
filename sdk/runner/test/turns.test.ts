@@ -7,7 +7,8 @@ import type { TurnStart } from '../src/frames.ts'
 
 const FIXTURE = new URL('./fixtures/claude-turn.jsonl', import.meta.url).pathname
 const CODEX_FIXTURE = new URL('./fixtures/codex-turn.jsonl', import.meta.url).pathname
-const TURNS_MODULE = join(import.meta.dirname, '..', 'src', 'turns.ts')
+const TURNS_MODULE = join(import.meta.dirname, '..', 'dist', 'turns.js')
+const NODE = Bun.which('node')!
 
 // a claude that writes down how it was run and its mcp.json with the file's mode, then prints the recorded turn,
 // or fails when FAKE_CLAUDE_FAIL is set
@@ -71,14 +72,13 @@ const turnOf = (fields: Partial<TurnStart> = {}): TurnStart => ({
   ...fields,
 })
 
-// runs one turn and returns the frames it sent. Bun reads PATH once at start, so the turn runs in a Bun process
-// started with the fake claude first on PATH.
+// runs one turn and returns the frames it sent
 const run = async (turn: TurnStart, env: Record<string, string> = {}) => {
   const script = `import { createTurns } from ${JSON.stringify(TURNS_MODULE)}
 const frames = []
 await createTurns({ home: ${JSON.stringify(home)}, send: frame => frames.push(frame) }).start(${JSON.stringify(turn)})
 console.log(JSON.stringify(frames))`
-  const proc = Bun.spawn([process.execPath, '-e', script], {
+  const proc = Bun.spawn([NODE, '--input-type=module', '-e', script], {
     env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}`, FAKE_CLAUDE_DIR: dir, ...env },
     stdout: 'pipe',
   })
@@ -98,13 +98,13 @@ const turns = createTurns({ home: ${JSON.stringify(home)}, send: frame => {
 } })
 const started = turns.start(${JSON.stringify(turn)})
 await ready
-await Bun.sleep(300)
+await new Promise(resolve => setTimeout(resolve, 300))
 const at = Date.now()
 turns.cancel(${JSON.stringify(turn.turn_id)}, 'timeout')
 turns.cancel(${JSON.stringify(turn.turn_id)}, 'cancelled')
 await started
 console.log(JSON.stringify({ frames, ms: Date.now() - at }))`
-  const proc = Bun.spawn([process.execPath, '-e', script], {
+  const proc = Bun.spawn([NODE, '--input-type=module', '-e', script], {
     env: {
       ...process.env,
       PATH: `${join(dir, 'bin')}:${process.env.PATH}`,
@@ -214,7 +214,7 @@ const started = turns.start(${JSON.stringify(turn)})
 turns.cancel(${JSON.stringify(turn.turn_id)}, 'cancelled')
 await started
 console.log(JSON.stringify({ frames, ms: Date.now() - at }))`
-    const proc = Bun.spawn([process.execPath, '-e', script], {
+    const proc = Bun.spawn([NODE, '--input-type=module', '-e', script], {
       env: {
         ...process.env,
         PATH: `${join(dir, 'bin')}:${process.env.PATH}`,
@@ -258,7 +258,7 @@ const resent = sent.slice(first)
 turns.ack(${JSON.stringify(turn.turn_id)}, resent.at(-1).seq)
 turns.resend()
 console.log(JSON.stringify({ sent: sent.slice(0, first), resent, after: sent.length - first - resent.length }))`
-    const proc = Bun.spawn([process.execPath, '-e', script], {
+    const proc = Bun.spawn([NODE, '--input-type=module', '-e', script], {
       env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}`, FAKE_CLAUDE_DIR: dir },
       stdout: 'pipe',
     })

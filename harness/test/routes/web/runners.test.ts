@@ -54,12 +54,12 @@ describe('Runners page', () => {
 
     const { res, token } = await addRunner(cookies)
 
-    expect(res.body).toContain('bun add -g @code-harness/runner</code>')
+    expect(res.body).toContain('npm i -g @code-harness/runner</code>')
     expect(res.body).toContain(
       `code-harness-runner install --server <span data-origin>&lt;this server&gt;</span> --token ${token}</code>`
     )
     expect(res.body).toContain(
-      `bunx @code-harness/runner --server <span data-origin>&lt;this server&gt;</span> --token ${token}</code>`
+      `npx @code-harness/runner --server <span data-origin>&lt;this server&gt;</span> --token ${token}</code>`
     )
     expect(res.body).toContain('code-harness-runner uninstall')
     expect(res.body).toContain('element.textContent = location.origin')

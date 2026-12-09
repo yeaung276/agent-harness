@@ -1,4 +1,6 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { type ChildProcess, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdir, open, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { claudeArgs, createClaudeNormaliser } from './claude.ts'
@@ -12,7 +14,7 @@ type Send = (frame: Record<string, unknown>) => void
 type Frame = Record<string, unknown> & { turn_id: string; seq: number }
 
 // the JSON lines a stream carries; a line that is not JSON is left out
-async function* jsonLines(stream: ReadableStream<Uint8Array>) {
+async function* jsonLines(stream: AsyncIterable<Uint8Array>) {
   const decoder = new TextDecoder()
   let rest = ''
   for await (const chunk of stream) {
@@ -29,29 +31,25 @@ async function* jsonLines(stream: ReadableStream<Uint8Array>) {
   } catch {}
 }
 
-// signals a CLI's process group, which holds the CLI and every process it started; a group already gone is fine.
-// Windows has no process groups: taskkill /T stops the CLI's process tree, /F forcibly
-const signalGroup = (proc: Bun.Subprocess, signal: NodeJS.Signals) => {
+// signals a CLI's process group, which holds the CLI and every process it started; a group already gone is fine
+const signalGroup = (proc: ChildProcess, signal: NodeJS.Signals) => {
   try {
     if (process.platform === 'win32')
-      Bun.spawn(['taskkill', '/pid', String(proc.pid), '/T', ...(signal === 'SIGKILL' ? ['/F'] : [])], {
-        stdout: 'ignore',
-        stderr: 'ignore',
-      })
-    else process.kill(-proc.pid, signal)
+      spawn('taskkill', ['/pid', String(proc.pid), '/T', ...(signal === 'SIGKILL' ? ['/F'] : [])], { stdio: 'ignore' })
+    else process.kill(-proc.pid!, signal)
   } catch {}
 }
 
 // SIGTERM to a CLI's process group, SIGKILL if it is still there 5 s later
-const stopGroup = (proc: Bun.Subprocess) => {
+const stopGroup = (proc: ChildProcess) => {
   signalGroup(proc, 'SIGTERM')
   const kill = setTimeout(() => signalGroup(proc, 'SIGKILL'), KILL_AFTER_MS)
-  proc.exited.then(() => clearTimeout(kill))
+  proc.once('close', () => clearTimeout(kill))
 }
 
 // runs one CLI per turn in the session's scratch directory, and sends its events and its end
 export const createTurns = ({ home, send }: { home: string; send: Send }) => {
-  const running = new Map<string, Bun.Subprocess>()
+  const running = new Map<string, ChildProcess>()
   // each stopped turn and the reason it was first stopped for
   const cancelled = new Map<string, StopReason>()
   // each turn's turn.event and turn.ended frames the server has not acked; sent again after a reconnect
@@ -85,7 +83,8 @@ export const createTurns = ({ home, send }: { home: string; send: Send }) => {
       const failed = (message: string): TurnEnd => ({ outcome: 'failed', error: { code: 'harness_error', message } })
 
       const turnDir = join(home, 'turns', turn.turn_id)
-      let proc: Bun.Subprocess<Bun.BunFile, 'pipe', 'pipe'>
+      let proc: ChildProcess
+      let exited: Promise<number | string>
       let normalise: ReturnType<typeof createClaudeNormaliser>
       try {
         if (turn.base !== 'claude-code' && turn.base !== 'codex')
@@ -94,7 +93,7 @@ export const createTurns = ({ home, send }: { home: string; send: Send }) => {
         await mkdir(sessionDir, { recursive: true })
         await mkdir(turnDir, { recursive: true })
         const promptPath = join(turnDir, 'prompt.txt')
-        await Bun.write(promptPath, turn.input)
+        await writeFile(promptPath, turn.input)
         let command: string[]
         let env: Record<string, string> = {}
         if (turn.base === 'codex') {
@@ -114,14 +113,20 @@ export const createTurns = ({ home, send }: { home: string; send: Send }) => {
           normalise = createClaudeNormaliser()
         }
         // its own process group, so a cancel stops the CLI and everything it started
-        proc = Bun.spawn(command, {
-          detached: true,
-          cwd: sessionDir,
-          env: { ...process.env, ...env },
-          stdin: Bun.file(promptPath),
-          stdout: 'pipe',
-          stderr: 'pipe',
-        })
+        const prompt = await open(promptPath)
+        try {
+          proc = spawn(command[0]!, command.slice(1), {
+            detached: true,
+            cwd: sessionDir,
+            env: { ...process.env, ...env },
+            stdio: [prompt.fd, 'pipe', 'pipe'],
+          })
+          const child = proc
+          exited = new Promise(resolve => child.once('close', (code, signal) => resolve(code ?? signal!)))
+          await once(proc, 'spawn')
+        } finally {
+          await prompt.close()
+        }
       } catch (err) {
         await rm(turnDir, { recursive: true, force: true })
         return ended(0, failed(err instanceof Error ? err.message : String(err)))
@@ -132,11 +137,12 @@ export const createTurns = ({ home, send }: { home: string; send: Send }) => {
       if (cancelled.has(turn.turn_id)) stopGroup(proc)
       const timeout = setTimeout(() => cancel(turn.turn_id, 'timeout'), turn.timeout_seconds * 1000)
 
-      const stderr = new Response(proc.stderr).text()
+      let stderr = ''
+      proc.stderr!.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk))
       let seq = 1
       let steps = 0
       let end: TurnEnd | undefined
-      for await (const line of jsonLines(proc.stdout)) {
+      for await (const line of jsonLines(proc.stdout!)) {
         const out = normalise(line)
         for (const event of out.events) {
           emit({ type: 'turn.event', turn_id: turn.turn_id, seq: seq++, event })
@@ -146,7 +152,7 @@ export const createTurns = ({ home, send }: { home: string; send: Send }) => {
         }
         end ??= out.end
       }
-      const exitCode = await proc.exited
+      const exitCode = await exited
       clearTimeout(timeout)
       running.delete(turn.turn_id)
       await rm(turnDir, { recursive: true, force: true })
@@ -157,7 +163,7 @@ export const createTurns = ({ home, send }: { home: string; send: Send }) => {
       }
 
       // a CLI that exits without a result line fails the turn with the end of its stderr
-      const tail = (await stderr).trim().split('\n').slice(-STDERR_LINES).join('\n')
+      const tail = stderr.trim().split('\n').slice(-STDERR_LINES).join('\n')
       ended(seq, end ?? failed(tail || `claude exited ${exitCode}`))
     },
 

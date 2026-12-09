@@ -5,7 +5,8 @@ import { join } from 'node:path'
 
 import type { Base } from '../src/bases.ts'
 
-const BASES_MODULE = join(import.meta.dirname, '..', 'src', 'bases.ts')
+const BASES_MODULE = join(import.meta.dirname, '..', 'dist', 'bases.js')
+const NODE = Bun.which('node')!
 
 let dir: string
 
@@ -26,11 +27,10 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-// Bun reads PATH once at start, so detection runs in a Bun process started with the PATH under test
 const detect = async (PATH: string, bases: string[], models: Record<string, string[]> = {}) => {
   const script = `import { detectBases } from ${JSON.stringify(BASES_MODULE)}
 console.log(JSON.stringify(await detectBases(${JSON.stringify(bases)}, ${JSON.stringify(models)})))`
-  const proc = Bun.spawn([process.execPath, '-e', script], { env: { ...process.env, PATH }, stdout: 'pipe' })
+  const proc = Bun.spawn([NODE, '--input-type=module', '-e', script], { env: { ...process.env, PATH }, stdout: 'pipe' })
   return JSON.parse(await new Response(proc.stdout).text()) as Base[]
 }
 

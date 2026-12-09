@@ -6,11 +6,12 @@ import { join } from 'node:path'
 import { HELP } from '../src/bases.ts'
 
 const PACKAGE = join(import.meta.dirname, '..')
-const INDEX = join(PACKAGE, 'src', 'index.ts')
+const INDEX = join(PACKAGE, 'dist', 'index.js')
+const NODE = Bun.which('node')!
+const NODE_EXEC = Bun.spawnSync([NODE, '-p', 'process.execPath']).stdout.toString().trim()
 const TOKEN = 'rnr_test-token'
 const UID = process.getuid?.()
 
-// each OS's service file under HOME, and the service manager commands install and uninstall run
 const PLATFORMS: Record<
   string,
   { file: (user: string) => string; installs: (file: string) => string[]; uninstalls: string[] }
@@ -47,7 +48,6 @@ beforeAll(async () => {
   calls = join(dir, 'calls')
   await mkdir(join(dir, 'empty'))
   await Bun.write(join(dir, 'bin', 'claude'), '#!/bin/sh\necho "2.1.300 (Claude Code)"\n')
-  // the service managers record their arguments
   for (const manager of ['launchctl', 'systemctl'])
     await Bun.write(join(dir, 'bin', manager), `#!/bin/sh\necho "${manager} $*" >> "${calls}"\n`)
   for (const name of ['claude', 'launchctl', 'systemctl']) await chmod(join(dir, 'bin', name), 0o755)
@@ -71,7 +71,6 @@ afterEach(async () => {
   server = null
 })
 
-// a server that welcomes each hello, or closes the runner with closeCode
 const serve = (closeCode?: number) => {
   connections = 0
   server = Bun.serve<undefined>({
@@ -92,9 +91,8 @@ const serve = (closeCode?: number) => {
   return `http://127.0.0.1:${server.port}`
 }
 
-// Bun reads PATH once at start, so the runner runs in a Bun process started with HOME and the PATH under test
 const start = async (args: string[], PATH = join(dir, 'bin'), index = INDEX) => {
-  const proc = Bun.spawn([process.execPath, index, ...args], {
+  const proc = Bun.spawn([NODE, index, ...args], {
     env: { ...process.env, HOME: user, PATH },
     stdout: 'pipe',
     stderr: 'pipe',
@@ -135,7 +133,7 @@ describe.skipIf(!platform)('install and uninstall', () => {
 
     const file = platform!.file(user)
     const service = await Bun.file(file).text()
-    expect(service).toContain(process.execPath)
+    expect(service).toContain(NODE_EXEC)
     expect(service).toContain(INDEX)
     expect(service).toContain(home)
     expect(service).toContain(join(dir, 'bin'))
@@ -171,20 +169,20 @@ describe.skipIf(!platform)('install and uninstall', () => {
     expect(await Bun.file(platform!.file(user)).exists()).toBe(false)
   })
 
-  test('install from a copy in the temp directory, as bunx runs it, asks for a global install', async () => {
-    const copy = join(dir, 'bunx-copy')
-    await cp(join(PACKAGE, 'src'), join(copy, 'src'), { recursive: true })
+  test('install from a copy in the temp directory asks for a global install', async () => {
+    const copy = join(dir, 'temp-copy')
+    await cp(join(PACKAGE, 'dist'), join(copy, 'dist'), { recursive: true })
     await cp(join(PACKAGE, 'package.json'), join(copy, 'package.json'))
     const url = serve()
 
     const { stderr, exitCode } = await start(
       ['install', '--server', url, '--token', TOKEN, '--home', home],
       join(dir, 'bin'),
-      join(copy, 'src', 'index.ts')
+      join(copy, 'dist', 'index.js')
     )
 
     expect(exitCode).toBe(1)
-    expect(stderr).toContain('install needs a global install. Run: bun add -g @code-harness/runner')
+    expect(stderr).toContain('install needs a global install. Run: npm i -g @code-harness/runner')
     expect(connections).toBe(0)
   })
 

@@ -2659,7 +2659,7 @@
 
           <h4>The runner on a machine</h4>
           <p>An admin adds a runner on the Runners page of the web app, which shows its <code>rnr_</code> token once. The machine installs the runner, which then runs in the background from each login:</p>
-<pre class="schema"><code>bun add -g @code-harness/runner
+<pre class="schema"><code>npm i -g @code-harness/runner
 code-harness-runner install \
   --server https://harness.example.com \
   --token rnr_… \
@@ -2680,7 +2680,7 @@ code-harness-runner install \
             </tbody>
           </table>
           <p>An option given neither as a flag nor in the env comes from <code>&lt;home&gt;/runner.json</code>.</p>
-          <p><code>install</code> runs each base's CLI and prints what it found, with how to install and log in to a CLI that is not ready; with no base ready it installs nothing. It connects once with the token, and installs nothing when the server does not answer <code>welcome</code>. It then saves the server, token, slots, bases and models in <code>&lt;home&gt;/runner.json</code>, readable by the user alone, and registers a service of the user's that runs <code>bun &lt;the runner&gt; --home &lt;home&gt;</code> with the PATH <code>install</code> had and <code>CH_RUNNER_SERVICE=1</code>. Run from bunx's copy in the temp directory, it asks for <code>bun add -g</code> first. Running it again replaces the earlier install. <code>code-harness-runner uninstall [--home &lt;dir&gt;]</code> stops and unregisters the service, and removes its file and <code>runner.json</code>. Without a command the runner runs in the terminal: <code>bunx @code-harness/runner --server … --token …</code>.</p>
+          <p><code>install</code> runs each base's CLI and prints what it found, with how to install and log in to a CLI that is not ready; with no base ready it installs nothing. It connects once with the token, and installs nothing when the server does not answer <code>welcome</code>. It then saves the server, token, slots, bases and models in <code>&lt;home&gt;/runner.json</code>, readable by the user alone, and registers a service of the user's that runs <code>node &lt;the runner&gt; --home &lt;home&gt;</code> with the PATH <code>install</code> had and <code>CH_RUNNER_SERVICE=1</code>. Run from npx's or bunx's copy, it asks for <code>npm i -g</code> first. Running it again replaces the earlier install. <code>code-harness-runner uninstall [--home &lt;dir&gt;]</code> stops and unregisters the service, and removes its file and <code>runner.json</code>. Without a command the runner runs in the terminal: <code>npx @code-harness/runner --server … --token …</code>.</p>
           <table>
             <thead>
               <tr><th>OS</th><th>Service</th><th>Starts</th><th>Restarted</th><th>Logs</th></tr>

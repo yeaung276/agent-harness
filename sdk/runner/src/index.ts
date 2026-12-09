@@ -1,4 +1,5 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs, styleText } from 'node:util'
@@ -62,8 +63,8 @@ if (command === 'uninstall') {
   process.exit(0)
 }
 
-const saved: Partial<Omit<RunnerOptions, 'home'>> = await Bun.file(join(home, CONFIG_FILE))
-  .json()
+const saved: Partial<Omit<RunnerOptions, 'home'>> = await readFile(join(home, CONFIG_FILE), 'utf8')
+  .then(JSON.parse)
   .catch(() => ({}))
 
 const server = values.server ?? process.env.CH_SERVER ?? saved.server ?? fail('--server is required')
@@ -97,6 +98,5 @@ if (command === 'install') {
 
 await run({ server, token, slots, bases, models, home }).catch(err => {
   console.error(err instanceof Error ? err.message : err)
-  // under the service, a runner the server will not take again stays stopped
   process.exit(process.env.CH_RUNNER_SERVICE ? 0 : 1)
 })

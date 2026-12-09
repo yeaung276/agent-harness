@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const INDEX = join(import.meta.dirname, '..', 'src', 'index.ts')
+const INDEX = join(import.meta.dirname, '..', 'dist', 'index.js')
+const NODE = Bun.which('node')!
 const TOKEN = 'rnr_test-token'
 
 let dir: string
@@ -25,7 +26,6 @@ afterEach(async () => {
   server = null
 })
 
-// a server that closes each runner with the code given at its hello
 const serve = (code: number) => {
   connections = []
   server = Bun.serve<undefined>({
@@ -46,9 +46,8 @@ const serve = (code: number) => {
   return `http://127.0.0.1:${server.port}`
 }
 
-// Bun reads PATH once at start, so the runner runs in a Bun process started with no CLIs on its PATH
 const start = async (args: string[], env: Record<string, string> = {}) => {
-  const proc = Bun.spawn([process.execPath, INDEX, ...args], {
+  const proc = Bun.spawn([NODE, INDEX, ...args], {
     env: { ...process.env, PATH: join(dir, 'empty'), ...env },
     stdout: 'pipe',
     stderr: 'pipe',

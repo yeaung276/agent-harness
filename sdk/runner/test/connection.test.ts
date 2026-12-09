@@ -7,7 +7,8 @@ import pkg from '../package.json' with { type: 'json' }
 import { run } from '../src/connection.ts'
 
 const TOKEN = 'rnr_test-token'
-const CONNECTION_MODULE = join(import.meta.dirname, '..', 'src', 'connection.ts')
+const CONNECTION_MODULE = join(import.meta.dirname, '..', 'dist', 'connection.js')
+const NODE = Bun.which('node')!
 
 type Connection = { authorization: string | null; protocol: string | null; frames: Record<string, unknown>[] }
 
@@ -151,7 +152,7 @@ describe('run', () => {
     const script = `import { run } from ${JSON.stringify(CONNECTION_MODULE)}
 await run(${JSON.stringify({ ...options(`http://127.0.0.1:${server.port}`), home: join(dir, 'home') })}).catch(() => {})
 process.exit(0)`
-    const proc = Bun.spawn([process.execPath, '-e', script], {
+    const proc = Bun.spawn([NODE, '--input-type=module', '-e', script], {
       env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}` },
       stdout: 'ignore',
     })
@@ -222,7 +223,7 @@ process.exit(0)`
     const script = `import { run } from ${JSON.stringify(CONNECTION_MODULE)}
 await run(${JSON.stringify({ ...options(`http://127.0.0.1:${server.port}`), home: join(dir, 'home') })}).catch(() => {})
 process.exit(0)`
-    const proc = Bun.spawn([process.execPath, '-e', script], {
+    const proc = Bun.spawn([NODE, '--input-type=module', '-e', script], {
       env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}` },
       stdout: 'ignore',
     })
@@ -281,7 +282,7 @@ process.exit(0)`
     const script = `import { run } from ${JSON.stringify(CONNECTION_MODULE)}
 await run(${JSON.stringify({ ...options(`http://127.0.0.1:${server.port}`), home: join(dir, 'home') })}).catch(() => {})
 process.exit(0)`
-    const proc = Bun.spawn([process.execPath, '-e', script], {
+    const proc = Bun.spawn([NODE, '--input-type=module', '-e', script], {
       env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}` },
       stdout: 'ignore',
     })
