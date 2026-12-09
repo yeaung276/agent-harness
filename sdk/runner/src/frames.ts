@@ -19,6 +19,9 @@ export type TurnCancel = {
   turn_id: string
 }
 
+// the server stored the turn's frames up to seq
+export type Ack = { type: 'ack'; turn_id: string; seq: number }
+
 // why a turn was stopped: a client's cancel, or a spent step or time budget
 export type StopReason = 'cancelled' | 'max_steps' | 'timeout'
 

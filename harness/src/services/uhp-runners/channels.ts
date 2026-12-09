@@ -1,9 +1,7 @@
-import type { Static } from 'typebox'
-import { Value } from 'typebox/value'
-import type { RawData, WebSocket } from 'ws'
+import type { WebSocket } from 'ws'
 
 import { logger } from '../../logger.ts'
-import { RunnerFrame } from '../../routes/runners/schema.ts'
+import { Frame } from './utils/frame.utils.ts'
 
 const log = logger('runner-channel')
 
@@ -13,11 +11,10 @@ export const runnerChannel = (socket: WebSocket) => {
   const connId = crypto.randomUUID()
   let lastPongAt = Date.now()
   let slots = 0
-  let greeted = false
 
-  const handlers: Partial<Record<string, (frame: never, reply: typeof send) => unknown>> = {}
+  const handlers: Partial<Record<string, (frame: never) => unknown>> = {}
 
-  const greeting = Promise.withResolvers<Extract<Static<typeof RunnerFrame>, { type: 'hello' }>>()
+  const greeting = Promise.withResolvers<Frame<'hello'>>()
   const closing = Promise.withResolvers<number>()
 
   const helloTimer = setTimeout(() => {
@@ -27,37 +24,27 @@ export const runnerChannel = (socket: WebSocket) => {
 
   const send = (frame: unknown) => socket.send(JSON.stringify(frame))
 
-  const parseFrame = (data: RawData) => {
-    let frame: unknown = null
-    try {
-      frame = JSON.parse(data.toString())
-    } catch {}
-    return Value.Check(RunnerFrame, frame) ? frame : null
-  }
-
   socket.on('pong', () => {
     lastPongAt = Date.now()
   })
 
   socket.on('message', async data => {
-    const frame = parseFrame(data)
+    const frame = Frame(data, send)
     if (!frame) return socket.close(4400, 'malformed frame')
     if (frame.type === 'hello') {
       clearTimeout(helloTimer)
-      greeted = true
       slots = frame.slots
-    } else if (!greeted) return socket.close(4400, 'frame before hello')
-    else if (!(await greeting.promise.catch(() => null))) return
+      greeting.resolve(frame)
+    } else if (Bun.peek.status(greeting.promise) !== 'fulfilled') return socket.close(4400, 'frame before hello')
 
     // uhp:runner takes the new slots at the next connection sweep
     if (frame.type === 'status') slots = frame.slots
     try {
-      await handlers[frame.type]?.(frame as never, send)
+      await handlers[frame.type]?.(frame as never)
     } catch (err) {
       log.error({ err, type: frame.type }, 'runner frame failed')
       socket.close(1011, 'server error')
     }
-    if (frame.type === 'hello') greeting.resolve(frame)
   })
 
   socket.on('close', code => {
@@ -81,32 +68,23 @@ export const runnerChannel = (socket: WebSocket) => {
 
     send,
 
-    waitHello: (fn: (frame: Extract<Static<typeof RunnerFrame>, { type: 'hello' }>, reply: typeof send) => unknown) => {
-      handlers.hello = fn
-      return greeting.promise
-    },
+    waitHello: () => greeting.promise,
 
     waitClose: () => closing.promise,
 
-    onStatus: (fn: (frame: Extract<Static<typeof RunnerFrame>, { type: 'status' }>, reply: typeof send) => unknown) => {
+    onStatus: (fn: (frame: Frame<'status'>) => unknown) => {
       handlers.status = fn
     },
 
-    onTurnAccepted: (
-      fn: (frame: Extract<Static<typeof RunnerFrame>, { type: 'turn.accepted' }>, reply: typeof send) => unknown
-    ) => {
+    onTurnAccepted: (fn: (frame: Frame<'turn.accepted'>) => unknown) => {
       handlers['turn.accepted'] = fn
     },
 
-    onTurnEvent: (
-      fn: (frame: Extract<Static<typeof RunnerFrame>, { type: 'turn.event' }>, reply: typeof send) => unknown
-    ) => {
+    onTurnEvent: (fn: (frame: Frame<'turn.event'>) => unknown) => {
       handlers['turn.event'] = fn
     },
 
-    onTurnEnded: (
-      fn: (frame: Extract<Static<typeof RunnerFrame>, { type: 'turn.ended' }>, reply: typeof send) => unknown
-    ) => {
+    onTurnEnded: (fn: (frame: Frame<'turn.ended'>) => unknown) => {
       handlers['turn.ended'] = fn
     },
   }

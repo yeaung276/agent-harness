@@ -31,6 +31,7 @@ const ACTED_ON = new Set([
   'model',
   'metadata',
   'stream',
+  'background',
   'previous_response_id',
   'instructions',
   'max_step',
@@ -46,6 +47,7 @@ export type TaskBody = {
   previous_response_id?: string
   instructions?: string
   stream?: boolean
+  background?: boolean
   store?: boolean
   max_step?: number
   timeout_seconds?: number
@@ -165,6 +167,8 @@ export const createUhpResponseService = ({
     appendUHPEvents,
 
     finishUHPResponse: async (id: string, end: TurnEnd) => {
+      // the terminal event is numbered on from the events stored
+      const lastSequence = await redis.xlen(eventsKey(id))
       const [row] = await db
         .update(uhpResponses)
         .set({
@@ -174,6 +178,7 @@ export const createUhpResponseService = ({
           incompleteDetails: end.incompleteDetails ?? null,
           usage: end.usage ?? null,
           ...(end.model ? { model: end.model } : {}),
+          lastSequence,
           completedAt: sql`now()`,
         })
         .where(and(eq(uhpResponses.id, id), eq(uhpResponses.status, 'in_progress')))
@@ -186,19 +191,37 @@ export const createUhpResponseService = ({
       log.info({ responseId: id, status: row.status, runnerId: row.runnerId }, 'task ended')
     },
 
-    async *follow(id: string) {
+    // the task's events after the sequence_number after, up to the terminal one; null while none comes for 15 s
+    async *follow(id: string, after = -1) {
       const key = eventsKey(id)
       const queue = new AsyncQueue<UhpEvent>()
       const remove = await addFollower(key, data => queue.put(JSON.parse(data)))
       try {
         const stored = (await redis.xrange(key, '-', '+')).map(([, fields]) => JSON.parse(fields[1]!) as UhpEvent)
-        for (let next = 0; ; ) {
+        // a task whose events expired after it ended: its terminal event alone
+        if (!stored.length) {
+          const row = await getOrThrow(id)
+          if (row.status !== 'in_progress') {
+            if (row.lastSequence !== null && row.lastSequence > after)
+              yield {
+                type: toUHPEventType({ status: row.status }),
+                sequence_number: row.lastSequence,
+                response: responseOf(row),
+              }
+            return
+          }
+        }
+        for (let next = after + 1; ; ) {
           const event = stored.shift() ?? (await queue.get(CancelToken.timeout(KEEP_ALIVE_MS)).catch(() => null))
           if (!event) {
             yield null
             continue
           }
-          if (event.sequence_number < next) continue
+          // a terminal event the follower already has ends the stream
+          if (event.sequence_number < next) {
+            if (TERMINAL_TYPES.has(event.type)) return
+            continue
+          }
           next = event.sequence_number + 1
           yield event
           if (TERMINAL_TYPES.has(event.type)) return
@@ -344,6 +367,11 @@ export const createUhpResponseService = ({
       log.info({ responseId: id, sessionId, harnessId: harness.id, runnerId: runner.id, userId }, 'task accepted')
 
       return id
+    },
+
+    getUHPEvents: async (id: string) => {
+      const entries = await redis.xrange(eventsKey(id), '-', '+')
+      return entries.map(([, fields]) => JSON.parse(fields[1]!))
     },
 
     recordNativeRef: async (responseId: string, nativeRef: string) => {

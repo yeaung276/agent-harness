@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import type { Redis } from 'ioredis'
 
-import { runners, users } from '../../db/schema.ts'
+import { runners, uhpResponses, users } from '../../db/schema.ts'
 import type { Db } from '../../db/type.ts'
 import { logger } from '../../logger.ts'
 import { HttpError } from '../http-error.ts'
@@ -53,11 +53,14 @@ export const createUHPRunnerRegistry = ({ db, redis, pod }: { db: Db; redis: Red
     if (renewed !== 1) throw new Error(`runner ${id} is claimed by another connection`)
   }
 
-  // a runner stops its CLIs when its socket closes, so a new connection runs no turn yet
   const createRunnerConnClaim = async (id: string, channel: RunnerChannel) => {
+    const running = await db.$count(
+      uhpResponses,
+      and(eq(uhpResponses.runnerId, id), eq(uhpResponses.status, 'in_progress'))
+    )
     const results = await redis
       .multi()
-      .hset(presenceKey(id), { pod, connectionId: channel.connId(), slots: channel.slots(), running: 0 })
+      .hset(presenceKey(id), { pod, connectionId: channel.connId(), slots: channel.slots(), running })
       .pexpire(presenceKey(id), PRESENCE_TTL_MS)
       .exec()
     if (results?.[1]?.[1] !== 1) throw new Error(`runner ${id} could not be claimed`)
@@ -213,9 +216,10 @@ export const createUHPRunnerRegistry = ({ db, redis, pod }: { db: Db; redis: Red
       return { items, total }
     },
 
-    live: async (ids: string[]) => {
-      const exists = await Promise.all(ids.map(id => redis.exists(presenceKey(id))))
-      return new Set(ids.filter((_, i) => exists[i] === 1))
+    live: async (ids?: string[]) => {
+      const candidates = ids ?? (await db.select({ id: runners.id }).from(runners)).map(row => row.id)
+      const exists = await Promise.all(candidates.map(id => redis.exists(presenceKey(id))))
+      return new Set(candidates.filter((_, i) => exists[i] === 1))
     },
 
     delete: async (id: string) => {

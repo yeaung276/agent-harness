@@ -45,6 +45,7 @@ export const ConfigSchema = Type.Object({
   UHP_EVENTS_TTL_SECONDS: Type.Integer({ minimum: 1, default: 3600 }),
   UHP_DEFAULT_TIMEOUT_SECONDS: Type.Integer({ minimum: 1, default: 7200 }),
   UHP_DEFAULT_MAX_STEP: Type.Integer({ minimum: 1, default: 400 }),
+  UHP_RUNNER_GRACE_MS: Type.Integer({ minimum: 1, default: 60_000 }),
 
   // the worker only
   SANDBOX_MODE: Type.Union([Type.Literal('bwrap'), Type.Literal('none')], { default: 'none' }),

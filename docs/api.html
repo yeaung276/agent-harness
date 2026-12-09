@@ -1743,9 +1743,9 @@
 <details class="route">
   <summary><span class="method get">GET</span><code class="route-path">/api/v1/responses/{id}</code><span class="route-summary">Read a task back, or follow it</span></summary>
   <div class="route-body">
-<p>Returns the response object. With <code>?stream=true</code> it streams the task's events instead, from <code>starting_after=&lt;sequence_number&gt;</code> or the SSE <code>Last-Event-ID</code> header, and from 0 without either.</p>
+<p>Returns the response object. With <code>?stream=true</code> it streams the task's events instead, after <code>starting_after=&lt;sequence_number&gt;</code> or the SSE <code>Last-Event-ID</code> header, and from 0 without either, up to the terminal event. Once the events have expired, an hour after the task ended, the stream is the terminal event alone.</p>
 <h4>Errors</h4>
-<p><code>404 response_not_found</code>.</p>
+<p><code>404 response_not_found</code>; <code>400 invalid_input</code> for a <code>starting_after</code> or <code>Last-Event-ID</code> that is not a whole number of at least 0.</p>
   </div>
 </details>
 

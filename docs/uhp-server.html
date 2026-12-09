@@ -32,7 +32,7 @@
 
           <figure>
             <div class="diagram">
-              <svg class="c4" viewBox="0 0 1160 960" role="img" aria-label="Containers of the UHP server. A UHP client, a product backend, CI job or script, sends POST /api/v1/responses with a pat_ token to the UHP API in the server pod and reads SSE events back. The server pod, a Deployment, holds the UHP API, which serves harnesses, models and responses, picks the runner of a turn and turns runner events into UHP events with sequence numbers and a terminal event; the runner registry, which holds one WebSocket per runner at /uhp/runner, sends turn.start and turn.cancel and receives turn.event and turn.ended, acks events and replays them after a reconnect; the MCP server at /mcp/sandboxes/&lt;workspace id&gt;, which runs the sandbox tools, files, exec, app and browser, for an API token or a temporary token issued for that workspace, and counts steps against max_step; the existing placement and forward code, which finds the worker pod of the workspace; and the turn sweeper, which every 30 seconds fails a turn whose runner has been gone for 60 seconds. The server pod keeps rows in Postgres, runners, uhp_harnesses, uhp_responses and uhp_sessions with runner_id and native_ref, and keys in Redis, uhp:runner, the uhp:frames channel, uhp:events streams, uhp:idem and uhp:turn. A runner machine, a developer laptop or build box, of which there are many, runs the code-harness-runner process: the runner, which opens the WebSocket to the runner registry with an rnr_ token, writes each turn's mcp.json, spawns one CLI per turn, turns CLI output into runner events and keeps events until they are acked. The agent CLI, claude or codex, runs one process per turn in an empty scratch directory with its own tools, minus the harness's disabledTools, and the turn's MCP servers: sandbox, which it calls on the server's MCP server with the turn's temporary token, and the harness's remote ones. The CLI reads and writes its native session files, under ~/.claude/projects and ~/.codex/sessions, and uses the machine's own Claude or OpenAI login. A dotted link joins the native session files to uhp_sessions.native_ref in Postgres: the same CLI session, named in both places. The MCP server, through placement and forward, calls the internal API of the worker pod over mTLS; the worker pod runs the sandbox with the workspace's files, exec, launch, logs and the app on localhost, and Chromium with one tab per browser session, which opens the app on localhost.">
+              <svg class="c4" viewBox="0 0 1160 960" role="img" aria-label="Containers of the UHP server. A UHP client, a product backend, CI job or script, sends POST /api/v1/responses with a pat_ token to the UHP API in the server pod and reads SSE events back. The server pod, a Deployment, holds the UHP API, which serves harnesses, models and responses, picks the runner of a turn and turns runner events into UHP events with sequence numbers and a terminal event; the runner registry, which holds one WebSocket per runner at /uhp/runner, sends turn.start and turn.cancel and receives turn.event and turn.ended, acks events and replays them after a reconnect; the MCP server at /mcp/sandboxes/&lt;workspace id&gt;, which runs the sandbox tools, files, exec, app and browser, for an API token or a temporary token issued for that workspace, and counts steps against max_step; the existing placement and forward code, which finds the worker pod of the workspace; and the turn recorder's sweep, which every 10 seconds, on every server pod, fails a turn whose runner has been gone for 60 seconds, or that has no turn.accepted 10 seconds after it was created. The server pod keeps rows in Postgres, runners, uhp_harnesses, uhp_responses and uhp_sessions with runner_id and native_ref, and keys in Redis, uhp:runner, the uhp:frames channel, uhp:events streams, uhp:idem and uhp:frame-seq. A runner machine, a developer laptop or build box, of which there are many, runs the code-harness-runner process: the runner, which opens the WebSocket to the runner registry with an rnr_ token, writes each turn's mcp.json, spawns one CLI per turn, turns CLI output into runner events and keeps events until they are acked. The agent CLI, claude or codex, runs one process per turn in an empty scratch directory with its own tools, minus the harness's disabledTools, and the turn's MCP servers: sandbox, which it calls on the server's MCP server with the turn's temporary token, and the harness's remote ones. The CLI reads and writes its native session files, under ~/.claude/projects and ~/.codex/sessions, and uses the machine's own Claude or OpenAI login. A dotted link joins the native session files to uhp_sessions.native_ref in Postgres: the same CLI session, named in both places. The MCP server, through placement and forward, calls the internal API of the worker pod over mTLS; the worker pod runs the sandbox with the workspace's files, exec, launch, logs and the app on localhost, and Chromium with one tab per browser session, which opens the app on localhost.">
                 <defs>
                   <marker id="uo-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                     <path d="M0 0L10 5L0 10z" class="arrowhead"/>
@@ -60,7 +60,7 @@
                 <text class="on-dark type" x="200" y="372" text-anchor="middle">uhp:runner:&lt;id&gt; → pod · connection · slots</text>
                 <text class="on-dark type" x="200" y="388" text-anchor="middle">uhp:frames → frames (pub/sub)</text>
                 <text class="on-dark type" x="200" y="404" text-anchor="middle">uhp:events:&lt;resp&gt; → UHP events</text>
-                <text class="on-dark type" x="200" y="420" text-anchor="middle">uhp:idem · uhp:turn</text>
+                <text class="on-dark type" x="200" y="420" text-anchor="middle">uhp:idem · uhp:frame-seq</text>
 
                 <rect class="boundary" x="360" y="110" width="780" height="330" rx="10"/>
                 <text class="label name" x="1000" y="134" text-anchor="middle">server pod</text>
@@ -88,8 +88,8 @@
                 <line class="edge" x1="630" y1="231" x2="592" y2="231" marker-end="url(#uo-arrow)"/>
 
                 <rect class="component" x="890" y="166" width="230" height="94" rx="8"/>
-                <text class="on-light name" x="1005" y="190" text-anchor="middle">turn sweeper</text>
-                <text class="on-light type" x="1005" y="207" text-anchor="middle">[component · every 30 s]</text>
+                <text class="on-light name" x="1005" y="190" text-anchor="middle">turn sweep</text>
+                <text class="on-light type" x="1005" y="207" text-anchor="middle">[turn recorder · every 10 s]</text>
                 <text class="on-light type" x="1005" y="232" text-anchor="middle">runner gone 60 s → turn failed</text>
 
                 <rect class="component" x="640" y="326" width="220" height="94" rx="8"/>
@@ -195,7 +195,7 @@
               <tr><td>UHP API</td><td>server pod</td><td>Serves <code>/api/v1</code>. Stores harnesses, sessions and responses, picks a runner for each turn, sends it <code>turn.start</code>, and turns the runner's events into UHP events.</td></tr>
               <tr><td>Runner registry</td><td>server pod</td><td>Accepts runner sockets at <code>/uhp/runner</code>, keeps <code>uhp:runner:&lt;id&gt;</code> live, and sends on each runner's socket the frames any pod publishes for it on <code>uhp:frames</code>.</td></tr>
               <tr><td>MCP server</td><td>server pod</td><td>Serves <code>POST /mcp/sandboxes/&lt;workspace id&gt;</code>: the sandbox tools of that workspace, for an API token or a temporary token issued for it, through the same services and worker calls as <code>/api/v1</code>.</td></tr>
-              <tr><td>Turn sweeper</td><td>server pod</td><td>Every 30 s, on the pod holding <code>uhp:sweeper</code>, fails each <code>in_progress</code> response whose runner has had no <code>uhp:runner:&lt;id&gt;</code> key for <code>UHP_RUNNER_GRACE_MS</code>.</td></tr>
+              <tr><td>Turn sweep</td><td>server pod</td><td>The turn recorder's sweep. Every 10 s, on every server pod, fails each <code>in_progress</code> response whose runner has no <code>uhp:runner:&lt;id&gt;</code> key and was last seen more than <code>UHP_RUNNER_GRACE_MS</code> ago, and each one with no <code>uhp:frame-seq:&lt;respId&gt;</code> key 10 s after it was created; a response another pod already failed is left as it is.</td></tr>
               <tr><td>Runner</td><td>runner machine</td><td><code>code-harness-runner</code>. Opens the socket, runs one CLI process per turn up to its slots with the turn's MCP servers in its <code>mcp.json</code>, sends the CLI's output as runner events.</td></tr>
               <tr><td>Agent CLI</td><td>runner machine</td><td><code>claude</code> or <code>codex</code>, run by the runner with its own tools minus the harness's <code>disabledTools</code>, and the turn's MCP servers: the hosted sandbox on the server's MCP server, and the harness's remote ones.</td></tr>
             </tbody>
@@ -378,7 +378,7 @@
             </thead>
             <tbody>
               <tr><td>Continues a session</td><td>The session's <code>runner_id</code>, when it is live, offers the base and has a free slot. The CLI resumes its native session.</td></tr>
-              <tr><td>Continues a session whose runner can't take it</td><td>Another runner of the harness's group, as for a new session. <code>turn.start</code> carries the session's earlier turns as <code>history</code>, and the session's <code>runner_id</code> and <code>native_ref</code> move to it.</td></tr>
+              <tr><td>Continues a session whose runner can't take it</td><td><code>503</code>, <code>code: "harness_unavailable"</code>: a session runs only on its own runner.</td></tr>
               <tr><td>Starts a session</td><td>Among the live runners of the harness's <code>runnerGroup</code> whose last <code>hello</code> offers the harness's base with <code>ready: true</code> and the task's model, the one with the most free slots; on a tie, the one given a turn longest ago.</td></tr>
               <tr><td>No runner qualifies</td><td><code>503</code>, <code>code: "harness_unavailable"</code>, before any response is created.</td></tr>
             </tbody>
@@ -489,7 +489,7 @@
 
           <figure>
             <div class="diagram">
-              <svg class="c4" viewBox="0 0 1000 918" role="img" aria-label="Sequence of a runner's connection, heartbeat and reconnect between the runner, server pod A, Redis and server pod B. Connect: 1, the runner sends GET /uhp/runner with Upgrade websocket, Bearer rnr_ token and subprotocol uhp-runner.1 to pod A. 2, the runner sends hello with its bases, models, slots and active turns. 3, pod A writes HSET uhp:runner:id with pod A and the socket's connectionId, expiring in 30 seconds. 4, pod A answers welcome with the runner id and resume points. Every 10 seconds: 5, pod A sends a WebSocket ping and the runner answers pong; 6, pod A renews uhp:runner:id for 30 seconds. Pod A goes away during a turn: 7, the runner keeps the CLI running and buffers its events. 8, the runner connects to pod B with GET /uhp/runner and hello, retrying after 1 second and doubling up to 30 seconds. 9, pod B writes HSET uhp:runner:id with pod B. 10, pod B answers welcome with each turn's resume point, the last acked seq. 11, the runner sends the turn events after the acked seq. Runner gone for 60 seconds: 12, the turn sweeper on pod B finds no uhp:runner:id key, and fails the turn with reason interrupted.">
+              <svg class="c4" viewBox="0 0 1000 918" role="img" aria-label="Sequence of a runner's connection, heartbeat and reconnect between the runner, server pod A, Redis and server pod B. Connect: 1, the runner sends GET /uhp/runner with Upgrade websocket, Bearer rnr_ token and subprotocol uhp-runner.1 to pod A. 2, the runner sends hello with its bases, models, slots and active turns. 3, pod A writes HSET uhp:runner:id with pod A and the socket's connectionId, expiring in 30 seconds. 4, pod A answers welcome with the runner id and resume points. Every 10 seconds: 5, pod A sends a WebSocket ping and the runner answers pong; 6, pod A renews uhp:runner:id for 30 seconds. Pod A goes away during a turn: 7, the runner keeps the CLI running and buffers its events. 8, the runner connects to pod B with GET /uhp/runner and hello, retrying after 1 second and doubling up to 30 seconds. 9, pod B writes HSET uhp:runner:id with pod B. 10, pod B answers welcome with each turn's resume point, the last acked seq. 11, the runner sends the turn events after the acked seq. Runner gone for 60 seconds: 12, the turn recorder's sweep on pod B finds no uhp:runner:id key, and fails the turn with reason interrupted.">
                 <defs>
                   <marker id="ur-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                     <path d="M0 0L10 5L0 10z" class="arrowhead"/>
@@ -576,7 +576,7 @@
                 <text class="label name" x="30" y="799">runner gone for 60 s</text>
 
                 <line class="edge" x1="860" y1="840" x2="622" y2="840" marker-end="url(#ur-arrow)"/>
-                <text class="edge-label" x="740" y="832" text-anchor="middle"><tspan font-weight="600">12.</tspan> sweeper: no uhp:runner:&lt;id&gt;</text>
+                <text class="edge-label" x="740" y="832" text-anchor="middle"><tspan font-weight="600">12.</tspan> sweep: no uhp:runner:&lt;id&gt;</text>
                 <text class="note" x="740" y="854" text-anchor="middle">turn failed · reason interrupted</text>
               </svg>
             </div>
@@ -589,10 +589,10 @@
               <tr><th><code>type</code></th><th>Fields</th><th>Sent</th></tr>
             </thead>
             <tbody>
-              <tr><td><code>hello</code></td><td><code>runner_version</code>, <code>hostname</code>, <code>os</code>, <code>slots</code>, <code>bases</code>, <code>active</code></td><td>First, on every connect</td></tr>
+              <tr><td><code>hello</code></td><td><code>runner_version</code>, <code>hostname</code>, <code>os</code>, <code>slots</code>, <code>bases</code></td><td>First, on every connect</td></tr>
               <tr><td><code>status</code></td><td><code>bases</code>, <code>slots</code></td><td>When a base's version or readiness changes; the runner checks every 5 min</td></tr>
-              <tr><td><code>turn.accepted</code></td><td><code>turn_id</code></td><td>Once the CLI is spawned</td></tr>
-              <tr><td><code>turn.event</code></td><td><code>turn_id</code>, <code>seq</code>, <code>event</code></td><td>Each runner event, <code>seq</code> from 0</td></tr>
+              <tr><td><code>turn.accepted</code></td><td><code>turn_id</code>, <code>seq</code></td><td>Once the CLI is spawned; <code>seq</code> 0</td></tr>
+              <tr><td><code>turn.event</code></td><td><code>turn_id</code>, <code>seq</code>, <code>event</code></td><td>Each runner event, <code>seq</code> from 1</td></tr>
               <tr><td><code>turn.ended</code></td><td><code>turn_id</code>, <code>seq</code>, <code>outcome</code>, <code>reason?</code>, <code>error?</code>, <code>usage?</code>, <code>model?</code></td><td>When the CLI exits; <code>seq</code> is the next after the last event; <code>reason</code>, for <code>outcome: "stopped"</code>, is why it was first stopped: <code>cancelled</code> for <code>turn.cancel</code>, <code>max_steps</code> or <code>timeout</code> for a spent budget</td></tr>
             </tbody>
           </table>
@@ -602,8 +602,7 @@
     { "base": "claude-code", "version": "2.1.261", "ready": true,
       "models": [ { "id": "claude-sonnet-5-5", "default": true }, { "id": "claude-opus-5-5", "default": false } ] },
     { "base": "codex", "version": null, "ready": false, "reason": "codex not found on PATH", "models": [] }
-  ],
-  "active": [ { "turn_id": "resp_9f3a…", "last_seq": 41 } ] }
+  ] }
 
 { "type": "turn.event", "turn_id": "resp_9f3a…", "seq": 7,
   "event": { "kind": "text.delta", "index": 2, "delta": "Added /he" } }
@@ -633,10 +632,10 @@
               <tr><th><code>type</code></th><th>Fields</th><th>Sent</th></tr>
             </thead>
             <tbody>
-              <tr><td><code>welcome</code></td><td><code>runner_id</code>, <code>name</code>, <code>resume</code>: <code>[{ turn_id, acked_seq }]</code>, <code>cancel</code>: <code>[turn_id]</code></td><td>Answer to <code>hello</code>. <code>cancel</code> lists active turns the server no longer runs.</td></tr>
-              <tr><td><code>turn.start</code></td><td><code>turn_id</code>, <code>session_id</code>, <code>base</code>, <code>model</code>, <code>native_ref</code>, <code>history</code>, <code>instructions</code>, <code>input</code>, <code>mcp_servers</code>, <code>disabled_tools</code>, <code>max_step</code>, <code>timeout_seconds</code></td><td>A turn for this runner, with its budgets</td></tr>
+              <tr><td><code>welcome</code></td><td><code>runner_id</code>, <code>name</code></td><td>Answer to <code>hello</code>. The runner then sends again every <code>turn.event</code> and <code>turn.ended</code> not acked yet.</td></tr>
+              <tr><td><code>turn.start</code></td><td><code>turn_id</code>, <code>session_id</code>, <code>base</code>, <code>model</code>, <code>native_ref</code>, <code>instructions</code>, <code>input</code>, <code>mcp_servers</code>, <code>disabled_tools</code>, <code>max_step</code>, <code>timeout_seconds</code></td><td>A turn for this runner, with its budgets</td></tr>
               <tr><td><code>turn.cancel</code></td><td><code>turn_id</code></td><td>Stop the turn's CLI: a client cancelled it</td></tr>
-              <tr><td><code>ack</code></td><td><code>turn_id</code>, <code>seq</code></td><td>After the event with <code>seq</code> is stored; the runner drops events up to it</td></tr>
+              <tr><td><code>ack</code></td><td><code>turn_id</code>, <code>seq</code></td><td>After the <code>turn.accepted</code>, <code>turn.event</code> or <code>turn.ended</code> with <code>seq</code> is handled; the runner drops the turn's frames up to it</td></tr>
             </tbody>
           </table>
 <pre class="schema"><code>{ "type": "turn.start",
@@ -645,7 +644,6 @@
   "base": "claude-code",
   "model": "claude-sonnet-5-5",
   "native_ref": null,
-  "history": null,
   "instructions": "Use bun.",
   "input": "Add a /health route that answers {\"ok\":true}, …",
   "mcp_servers": [
@@ -655,7 +653,7 @@
       "headers": { "X-Team": "web", "Authorization": "Bearer lin_api_…" } }
   ],
   "disabled_tools": ["WebSearch"] }</code></pre>
-          <p><code>native_ref</code> is <code>null</code> on a session's first turn. <code>history</code> is <code>null</code> unless the turn moved to a runner that doesn't hold the native session; then it is the session's earlier turns as <code>[{ "role": "user" | "assistant", "text" }]</code>. <code>mcp_servers</code> are the harness's enabled MCP servers, decrypted, each with its <code>transport</code> (<code>http</code> when unset) and <code>auth</code> as <code>Authorization: Bearer</code>; <code>[]</code> when it has none. The hosted sandbox's entry carries a temporary token for the turn in its <code>Authorization</code> header. The CLI reaches every server directly. <code>disabled_tools</code> is the harness's <code>disabledTools</code>: the CLI's own tools the runner turns off when it starts the CLI.</p>
+          <p><code>native_ref</code> is <code>null</code> on a session's first turn. <code>mcp_servers</code> are the harness's enabled MCP servers, decrypted, each with its <code>transport</code> (<code>http</code> when unset) and <code>auth</code> as <code>Authorization: Bearer</code>; <code>[]</code> when it has none. The hosted sandbox's entry carries a temporary token for the turn in its <code>Authorization</code> header. The CLI reaches every server directly. <code>disabled_tools</code> is the harness's <code>disabledTools</code>: the CLI's own tools the runner turns off when it starts the CLI.</p>
 
           <h3>Connection rules</h3>
           <table>
@@ -668,9 +666,13 @@
               <tr><td>Deleted runner</td><td>The socket closes with <code>4401</code> at the next sweep; the runner stops.</td></tr>
               <tr><td>Malformed frame</td><td>Close <code>4400</code>: a frame that is not JSON or not a known frame, a <code>status</code> before <code>hello</code>, or no <code>hello</code> within 10 s.</td></tr>
               <tr><td>Server pod draining</td><td>Close <code>1012</code>; the runner reconnects at once.</td></tr>
-              <tr><td>Reconnect</td><td>After 1 s, doubling to 30 s, with up to 20% jitter. The runner keeps its CLIs running and their unacked events in memory.</td></tr>
-              <tr><td>Replayed events</td><td>An event whose <code>seq</code> is at or below the stored <code>runner_seq</code> of <code>uhp:turn:&lt;resp&gt;</code> is acked and dropped.</td></tr>
+              <tr><td>Reconnect</td><td>After 1 s, doubling to 30 s, with up to 20% jitter. The runner keeps its CLIs running and their unacked frames in memory.</td></tr>
+              <tr><td>Replayed events</td><td>A <code>turn.accepted</code>, <code>turn.event</code> or <code>turn.ended</code> whose <code>seq</code> is at or below <code>uhp:frame-seq:&lt;resp&gt;</code> is acked and dropped.</td></tr>
+              <tr><td>Another runner's frames</td><td>A <code>turn.accepted</code>, <code>turn.event</code> or <code>turn.ended</code> from a runner other than the response's <code>runner_id</code> is acked and dropped.</td></tr>
               <tr><td>Frames to a runner</td><td>A pod sending a frame to a runner publishes <code>{ runner_id, frame }</code> on <code>uhp:frames</code>. Every pod gets it; the pod holding that runner's socket sends it on, and the others drop it.</td></tr>
+              <tr><td>Runner gone</td><td>A runner that dies mid-turn and doesn't come back: after <code>UHP_RUNNER_GRACE_MS</code> (60 s) the turn recorder's sweep fails its <code>in_progress</code> response with <code>ch_runner_lost</code>, keeping its output so far, and gives its slot back.</td></tr>
+              <tr><td>No <code>turn.accepted</code></td><td>A runner that doesn't answer <code>turn.start</code> with <code>turn.accepted</code> within 10 s: the response fails with <code>ch_runner_lost</code>.</td></tr>
+              <tr><td>Runner back after its response failed</td><td>Its frames for that response are acked and dropped, and it gets <code>turn.cancel</code> to stop that CLI.</td></tr>
             </tbody>
           </table>
         </section>
@@ -951,16 +953,14 @@ codex exec &lt;the same options&gt; resume &lt;native_ref&gt; - &lt; &lt;turn di
             </thead>
             <tbody>
               <tr><td>DB</td><td><code>uhp_responses.last_sequence</code></td><td>New column: the terminal event's <code>sequence_number</code></td></tr>
-              <tr><td>Redis</td><td><code>uhp:turn:&lt;respId&gt;</code></td><td>New hash: <code>runner_id</code>, and <code>runner_seq</code>, the last runner event stored</td></tr>
-              <tr><td></td><td><code>uhp:sweeper</code></td><td>New string: the pod running the turn sweeper. 30 s</td></tr>
+              <tr><td>Redis</td><td><code>uhp:frame-seq:&lt;respId&gt;</code></td><td>New string: the <code>seq</code> of the last runner frame stored, 0 from <code>turn.accepted</code>; deleted when the response ends</td></tr>
               <tr><td>API</td><td><code>GET /api/v1/responses/{id}?stream=true</code></td><td>Streams <code>uhp:events</code> after <code>starting_after</code> or <code>Last-Event-ID</code>; after the stream expires, the terminal event alone</td></tr>
               <tr><td></td><td><code>POST /api/v1/responses</code></td><td>Updated: <code>background: true</code> answers the <code>in_progress</code> row once <code>turn.start</code> is sent</td></tr>
-              <tr><td></td><td>Frames <code>ack</code>; <code>hello.active</code>, <code>welcome.resume</code>, <code>welcome.cancel</code>; <code>turn.start.history</code></td><td>Replay after a reconnect, and a turn on a runner without the native session</td></tr>
+              <tr><td></td><td>Frame <code>ack</code></td><td>Replay after a reconnect</td></tr>
               <tr><td>Component</td><td>event buffer</td><td>Runner. Keeps its CLIs running and their events until acked while the socket is down, sends the events again after <code>welcome</code></td></tr>
-              <tr><td></td><td>replay</td><td>Turn recorder. A closed socket's turns wait <code>UHP_RUNNER_GRACE_MS</code> for the runner instead of failing at once; drops events at or below <code>runner_seq</code>, numbers events on from the stream's length, rebuilds the turn's output from <code>uhp:events</code> on a new pod, arms the turn timer again</td></tr>
-              <tr><td></td><td>turn sweeper</td><td>Server pod holding <code>uhp:sweeper</code>. Fails <code>in_progress</code> turns whose runner is gone past <code>UHP_RUNNER_GRACE_MS</code> with <code>ch_runner_lost</code></td></tr>
-              <tr><td></td><td>turn dispatcher</td><td>Updated: moves a session whose runner can't take the turn to another runner, with <code>history</code></td></tr>
-              <tr><td>Story</td><td colspan="2">A client follows a task after its connection drops, or starts it in the background and follows it. A server pod restart mid-turn loses no event. A runner that disappears fails its turn within a minute, and the session goes on on another runner. Conformance T-11.</td></tr>
+              <tr><td></td><td>replay</td><td>Turn recorder. A closed socket's turns wait <code>UHP_RUNNER_GRACE_MS</code> for the runner instead of failing at once; drops frames at or below <code>uhp:frame-seq</code>, numbers events on from the stream's length, rebuilds the turn's output from <code>uhp:events</code> on a new pod, arms the turn timer again</td></tr>
+              <tr><td></td><td>turn sweep</td><td>Turn recorder, on every server pod, every 10 s. Fails <code>in_progress</code> turns whose runner is gone past <code>UHP_RUNNER_GRACE_MS</code>, or with no <code>turn.accepted</code> 10 s after <code>turn.start</code>, with <code>ch_runner_lost</code></td></tr>
+              <tr><td>Story</td><td colspan="2">A client follows a task after its connection drops, or starts it in the background and follows it. A server pod restart mid-turn loses no event. A runner that disappears fails its turn within a minute. Conformance T-11.</td></tr>
             </tbody>
           </table>
 

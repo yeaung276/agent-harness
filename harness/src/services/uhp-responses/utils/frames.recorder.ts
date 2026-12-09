@@ -36,6 +36,7 @@ const RunnerEvent = Type.Union([
 const TurnAccepted = Type.Object({
   type: Type.Literal('turn.accepted'),
   turn_id: Type.String({ minLength: 1 }),
+  seq: Type.Integer({ minimum: 0 }),
 })
 
 const TurnEvent = Type.Object({

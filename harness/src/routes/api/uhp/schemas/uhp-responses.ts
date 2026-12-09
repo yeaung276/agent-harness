@@ -10,6 +10,7 @@ export const ResponseBody = Type.Object(
     previous_response_id: Type.Optional(Type.String({ minLength: 1 })),
     instructions: Type.Optional(Type.String()),
     stream: Type.Optional(Type.Boolean()),
+    background: Type.Optional(Type.Boolean()),
     store: Type.Optional(Type.Boolean()),
     max_step: Type.Optional(Type.Integer({ minimum: 1 })),
     timeout_seconds: Type.Optional(Type.Integer({ minimum: 1 })),
@@ -18,5 +19,12 @@ export const ResponseBody = Type.Object(
 )
 
 export const ResponseParams = Type.Object({ id: Type.String() })
+
+export const ResponseQuery = Type.Object({
+  stream: Type.Optional(Type.Boolean()),
+  starting_after: Type.Optional(Type.Integer({ minimum: 0 })),
+})
+
+export const ResponseHeaders = Type.Object({ 'last-event-id': Type.Optional(Type.Integer({ minimum: 0 })) })
 
 export const SessionParams = Type.Object({ id: Type.String() })

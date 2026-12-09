@@ -155,14 +155,14 @@ describe('createTurns', () => {
     })
     expect(await Bun.file(join(dir, 'mcp-mode')).text()).toBe('-rw-------\n')
 
-    expect(frames[0]).toEqual({ type: 'turn.accepted', turn_id: turn.turn_id })
+    expect(frames[0]).toEqual({ type: 'turn.accepted', turn_id: turn.turn_id, seq: 0 })
     const events = frames.filter(frame => frame.type === 'turn.event')
-    expect(events.map(frame => frame.seq)).toEqual(events.map((_, i) => i))
+    expect(events.map(frame => frame.seq)).toEqual(events.map((_, i) => i + 1))
     expect(events[0]!.event).toMatchObject({ kind: 'session', model: 'claude-haiku-5-5' })
     expect(frames.at(-1)).toEqual({
       type: 'turn.ended',
       turn_id: turn.turn_id,
-      seq: events.length,
+      seq: events.length + 1,
       outcome: 'completed',
       usage: { input_tokens: 96_458, output_tokens: 80, total_tokens: 96_538 },
       model: 'claude-haiku-5-5',
@@ -175,11 +175,11 @@ describe('createTurns', () => {
 
     const { frames, ms } = await runCancelled(turn, 'yes')
 
-    expect(frames[0]).toEqual({ type: 'turn.accepted', turn_id: turn.turn_id })
+    expect(frames[0]).toEqual({ type: 'turn.accepted', turn_id: turn.turn_id, seq: 0 })
     expect(frames.at(-1)).toEqual({
       type: 'turn.ended',
       turn_id: turn.turn_id,
-      seq: 0,
+      seq: 1,
       outcome: 'stopped',
       reason: 'timeout',
     })
@@ -196,7 +196,7 @@ describe('createTurns', () => {
     expect(frames.at(-1)).toEqual({
       type: 'turn.ended',
       turn_id: turn.turn_id,
-      seq: 0,
+      seq: 1,
       outcome: 'stopped',
       reason: 'timeout',
     })
@@ -227,8 +227,8 @@ console.log(JSON.stringify({ frames, ms: Date.now() - at }))`
     const { frames, ms } = JSON.parse(await new Response(proc.stdout).text())
 
     expect(frames).toEqual([
-      { type: 'turn.accepted', turn_id: turn.turn_id },
-      { type: 'turn.ended', turn_id: turn.turn_id, seq: 0, outcome: 'stopped', reason: 'cancelled' },
+      { type: 'turn.accepted', turn_id: turn.turn_id, seq: 0 },
+      { type: 'turn.ended', turn_id: turn.turn_id, seq: 1, outcome: 'stopped', reason: 'cancelled' },
     ])
     expect(ms).toBeLessThan(2_000)
     expect(await readdir(join(home, 'turns'))).toEqual([])
@@ -243,6 +243,31 @@ console.log(JSON.stringify({ frames, ms: Date.now() - at }))`
       frames.filter(frame => frame.event?.item?.type === 'function_call' && frame.event.kind === 'item.added')
     ).toHaveLength(1)
     expect(frames.at(-1)).toMatchObject({ type: 'turn.ended', outcome: 'completed' })
+  })
+
+  test("a turn's frames are kept until acked, and resend sends the ones not acked again", async () => {
+    const turn = turnOf()
+    const script = `import { createTurns } from ${JSON.stringify(TURNS_MODULE)}
+const sent = []
+const turns = createTurns({ home: ${JSON.stringify(home)}, send: frame => sent.push(frame) })
+await turns.start(${JSON.stringify(turn)})
+const first = sent.length
+turns.ack(${JSON.stringify(turn.turn_id)}, 2)
+turns.resend()
+const resent = sent.slice(first)
+turns.ack(${JSON.stringify(turn.turn_id)}, resent.at(-1).seq)
+turns.resend()
+console.log(JSON.stringify({ sent: sent.slice(0, first), resent, after: sent.length - first - resent.length }))`
+    const proc = Bun.spawn([process.execPath, '-e', script], {
+      env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}`, FAKE_CLAUDE_DIR: dir },
+      stdout: 'pipe',
+    })
+
+    const { sent, resent, after } = JSON.parse(await new Response(proc.stdout).text())
+
+    expect(resent).toEqual(sent.filter((frame: Record<string, any>) => frame.seq > 2))
+    expect(resent.at(-1)).toMatchObject({ type: 'turn.ended', outcome: 'completed' })
+    expect(after).toBe(0)
   })
 
   test('a tool call past max_step stops the turn; it ends stopped with max_steps', async () => {
@@ -261,7 +286,7 @@ console.log(JSON.stringify({ frames, ms: Date.now() - at }))`
     expect(frames.at(-1)).toEqual({
       type: 'turn.ended',
       turn_id: turn.turn_id,
-      seq: 0,
+      seq: 1,
       outcome: 'stopped',
       reason: 'timeout',
     })
@@ -282,7 +307,7 @@ console.log(JSON.stringify({ frames, ms: Date.now() - at }))`
     expect(frames.at(-1)).toEqual({
       type: 'turn.ended',
       turn_id: turn.turn_id,
-      seq: 0,
+      seq: 1,
       outcome: 'failed',
       error: { code: 'harness_error', message: 'starting\nnot logged in' },
     })
@@ -299,7 +324,7 @@ console.log(JSON.stringify({ frames, ms: Date.now() - at }))`
     const args = await Bun.file(join(dir, 'args')).text()
     expect(args).toContain('exec\n--json\n')
     expect(args).not.toContain('Bearer')
-    expect(frames[0]).toEqual({ type: 'turn.accepted', turn_id: turn.turn_id })
+    expect(frames[0]).toEqual({ type: 'turn.accepted', turn_id: turn.turn_id, seq: 0 })
     expect(frames[1]!.event).toEqual({
       kind: 'session',
       native_ref: '0199a213-81c0-7800-8aa1-bbab2a035a53',

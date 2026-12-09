@@ -36,20 +36,27 @@ export const runnerRoutes: FastifyPluginAsyncTypebox = async app => {
 
       const channel = runnerChannel(socket)
 
+      channel.onStatus(frame => app.runnerRegistry.recordHello(runner.id, frame))
+      channel.onTurnAccepted(frame => app.uhp.recorder.receive(runner.id, frame))
+      channel.onTurnEvent(frame => app.uhp.recorder.receive(runner.id, frame))
+      channel.onTurnEnded(frame => app.uhp.recorder.receive(runner.id, frame))
+
       const hello = await channel
-        .waitHello(async (frame, reply) => {
-          await app.runnerRegistry.recordHello(runner.id, frame)
-          await app.runnerRegistry.connect(runner.id, channel)
-          reply({ type: 'welcome', runner_id: runner.id, name: runner.name })
-          request.log.info({ runnerId: runner.id, hostname: frame.hostname }, 'runner connected')
+        .waitHello()
+        .then(async frame => {
+          try {
+            await app.runnerRegistry.recordHello(runner.id, frame)
+            await app.runnerRegistry.connect(runner.id, channel)
+            frame.reply({ type: 'welcome', runner_id: runner.id, name: runner.name })
+            request.log.info({ runnerId: runner.id, hostname: frame.hostname }, 'runner connected')
+          } catch (err) {
+            request.log.error({ err, runnerId: runner.id }, 'runner hello failed')
+            channel.close(1011, 'server error')
+          }
+          return frame
         })
         .catch(() => null)
       if (!hello) return
-
-      channel.onStatus(frame => app.runnerRegistry.recordHello(runner.id, frame))
-      channel.onTurnAccepted(frame => app.uhp.recorder.receive(frame))
-      channel.onTurnEvent(frame => app.uhp.recorder.receive(frame))
-      channel.onTurnEnded(frame => app.uhp.recorder.receive(frame))
 
       const code = await channel.waitClose()
       app.runnerRegistry

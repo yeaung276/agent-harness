@@ -1,4 +1,4 @@
-import { hostname } from 'node:os'
+import { constants, hostname } from 'node:os'
 
 import pkg from '../package.json' with { type: 'json' }
 import { detectBases } from './bases.ts'
@@ -35,12 +35,21 @@ export const run = async (options: RunnerOptions) => {
 
   let bases = await detectBases(options.bases, options.models)
   let socket: WebSocket | null = null
+  // turn frames go out once the server has answered hello; the turns keep them until they are acked
+  let welcomed = false
   const turns = createTurns({
     home: options.home,
     send: frame => {
-      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(frame))
+      if (welcomed && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(frame))
     },
   })
+  // the CLIs run in their own process groups, so stopping the runner stops them
+  const stop = (signal: NodeJS.Signals) => {
+    turns.stopAll()
+    process.exit(128 + constants.signals[signal])
+  }
+  process.once('SIGINT', stop)
+  process.once('SIGTERM', stop)
   const statusTimer = setInterval(async () => {
     const next = await detectBases(options.bases, options.models)
     if (JSON.stringify(next) === JSON.stringify(bases)) return
@@ -76,7 +85,10 @@ export const run = async (options: RunnerOptions) => {
           if (frame.type === 'turn.start')
             return void turns.start(frame as TurnStart).catch(err => log(`turn ${frame.turn_id} failed: ${err}`))
           if (frame.type === 'turn.cancel') return turns.cancel(frame.turn_id, 'cancelled')
+          if (frame.type === 'ack') return turns.ack(frame.turn_id, frame.seq)
           if (frame.type !== 'welcome') return
+          welcomed = true
+          turns.resend()
 
           retryMs = FIRST_RETRY_MS
           log(`connected to ${options.server} as ${frame.name}`)
@@ -84,11 +96,14 @@ export const run = async (options: RunnerOptions) => {
         current.addEventListener('close', event => resolve(event.code))
       })
       socket = null
+      welcomed = false
 
-      turns.stopAll()
-
+      // the turns go on while the runner reconnects, unless the server will not take it again
       const final = FINAL_CLOSES[code]
-      if (final) throw new Error(final)
+      if (final) {
+        turns.stopAll()
+        throw new Error(final)
+      }
       if (code === SERVER_RESTARTING) {
         log('the server is restarting; reconnecting')
         continue
@@ -101,5 +116,7 @@ export const run = async (options: RunnerOptions) => {
     }
   } finally {
     clearInterval(statusTimer)
+    process.off('SIGINT', stop)
+    process.off('SIGTERM', stop)
   }
 }

@@ -1,13 +1,12 @@
 import { randomBytes } from 'node:crypto'
 
 import { and, desc, eq, isNull, sql } from 'drizzle-orm'
-import type { Redis } from 'ioredis'
 
 import { runners, uhpHarnesses, users } from '../../db/schema.ts'
 import type { Db } from '../../db/type.ts'
 import { logger } from '../../logger.ts'
 import { HttpError } from '../http-error.ts'
-import { presenceKey } from '../uhp-runners/utils/runners.utils.ts'
+import type { createUHPRunnerRegistry } from '../uhp-runners/index.ts'
 import { decrypt } from '../workspaces/crypto.ts'
 import type { createWorkspaceService } from '../workspaces/index.ts'
 import {
@@ -48,13 +47,13 @@ export type HarnessInput = {
 
 export const createUhpHarnessService = ({
   db,
-  redis,
+  registry,
   dataEncryptionKey,
   workspaceService,
   publicUrl,
 }: {
   db: Db
-  redis: Redis
+  registry: ReturnType<typeof createUHPRunnerRegistry>
   dataEncryptionKey: string
   workspaceService: ReturnType<typeof createWorkspaceService>
   publicUrl: string
@@ -224,14 +223,14 @@ export const createUhpHarnessService = ({
         .from(runners)
         .where(eq(runners.group, harness.runnerGroup))
 
-      const live = await Promise.all(group.map(runner => redis.exists(presenceKey(runner.id))))
+      const live = await registry.live(group.map(runner => runner.id))
 
       const available = new Map<string, boolean>()
-      group.forEach((runner, i) => {
+      group.forEach(runner => {
         const base = runner.bases.find(entry => entry.base === harness.base)
         if (!base) return
         for (const model of base.models)
-          available.set(model.id, available.get(model.id) === true || (live[i] === 1 && base.ready))
+          available.set(model.id, available.get(model.id) === true || (live.has(runner.id) && base.ready))
       })
 
       return {

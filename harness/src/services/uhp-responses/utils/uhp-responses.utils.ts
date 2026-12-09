@@ -63,7 +63,7 @@ export const readInput = (input: unknown) => {
   return { items, prompt: textOf(prompt), instructions }
 }
 
-export const toUHPEventType = (end: TurnEnd) =>
+export const toUHPEventType = (end: Pick<TurnEnd, 'status'>) =>
   end.status === 'cancelled' ? 'response.failed' : `response.${end.status}`
 
 export const responseOf = (row: typeof uhpResponses.$inferSelect) => ({

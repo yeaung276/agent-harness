@@ -213,6 +213,7 @@ export const uhpResponses = pgTable(
     runnerId: uuid('runner_id').references(() => runners.id, { onDelete: 'set null' }),
     maxStep: integer('max_step'),
     timeoutSeconds: integer('timeout_seconds'),
+    lastSequence: integer('last_sequence'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     completedAt: timestamp('completed_at', { withTimezone: true }),
   },

@@ -25,9 +25,15 @@ const itemOf = (id: string, item: RunnerItem, status: string): Item =>
       }
     : { id, ...item, status }
 
-export const createTurnState = () => {
+export const createTurnState = (existing: Record<string, any>[] = []) => {
   // by the runner's item index; text is what the item's deltas have brought so far
   const items = new Map<number, { item: Item; text: string }>()
+  for (const event of existing) {
+    const current = items.get(event.output_index)
+    if (event.type === 'response.output_item.added') items.set(event.output_index, { item: event.item, text: '' })
+    else if (event.type === 'response.output_item.done' && current) current.item = event.item
+    else if (typeof event.delta === 'string' && current) current.text += event.delta
+  }
 
   return {
     // the UHP events of a runner event, as in "Runner events to UHP events"

@@ -113,6 +113,37 @@ describe('GET /uhp/runner', () => {
     socket.close()
   })
 
+  test('a status sent right behind hello is stored over it', async () => {
+    const { token, id } = await newRunner()
+    const socket = await open(token)
+    const welcome = nextFrame(socket)
+
+    socket.send(JSON.stringify(HELLO))
+    socket.send(JSON.stringify({ type: 'status', slots: 4, bases: [] }))
+
+    await welcome
+    await Bun.sleep(100)
+    const [row] = await app.db.select().from(runners).where(eq(runners.id, id))
+    expect(row).toMatchObject({ slots: 4, bases: [] })
+    socket.close()
+  })
+
+  test('a hello the server fails to handle closes the socket with 1011', async () => {
+    const { token } = await newRunner()
+    const recordHello = app.runnerRegistry.recordHello
+    app.runnerRegistry.recordHello = async () => {
+      throw new Error('db down')
+    }
+
+    try {
+      const socket = await open(token)
+      socket.send(JSON.stringify(HELLO))
+      expect(await closed(socket)).toBe(1011)
+    } finally {
+      app.runnerRegistry.recordHello = recordHello
+    }
+  })
+
   test('a malformed frame closes the socket with 4400', async () => {
     const { token } = await newRunner()
     const socket = await open(token)

@@ -2,13 +2,14 @@ import type { OutgoingHttpHeaders } from 'node:http'
 
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 
-import { ResponseBody, ResponseParams, SessionParams } from './schemas/uhp-responses.ts'
+import { ResponseBody, ResponseHeaders, ResponseParams, ResponseQuery, SessionParams } from './schemas/uhp-responses.ts'
 
 export const uhpResponses: FastifyPluginAsyncTypebox = async app => {
   app.post('/responses', { schema: { body: ResponseBody } }, async (request, reply) => {
     const id = await app.uhp.responses.create(request.userId, request.body)
+    const { stream, background } = request.body
+    if (!stream && background) return app.uhp.responses.get(id)
     const events = app.uhp.responses.follow(id)
-    const stream = request.body.stream === true
 
     if (stream) {
       reply.hijack()
@@ -31,8 +32,29 @@ export const uhpResponses: FastifyPluginAsyncTypebox = async app => {
     reply.raw.end()
   })
 
-  app.get('/responses/:id', { schema: { params: ResponseParams } }, async request =>
-    app.uhp.responses.get(request.params.id)
+  app.get(
+    '/responses/:id',
+    { schema: { params: ResponseParams, querystring: ResponseQuery, headers: ResponseHeaders } },
+    async (request, reply) => {
+      const { stream } = request.query
+      const response = await app.uhp.responses.get(request.params.id)
+      if (!stream) return response
+
+      const after = request.query.starting_after ?? request.headers['last-event-id']
+      const events = app.uhp.responses.follow(response.id, after)
+      reply.hijack()
+      reply.raw.writeHead(200, {
+        ...(reply.getHeaders() as OutgoingHttpHeaders),
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-cache',
+        'x-accel-buffering': 'no',
+      })
+      for await (const event of events) {
+        if (reply.raw.destroyed) break
+        reply.raw.write(event ? `id: ${event.sequence_number}\ndata: ${JSON.stringify(event)}\n\n` : ': keep-alive\n\n')
+      }
+      reply.raw.end()
+    }
   )
 
   app.get('/responses/:id/input_items', { schema: { params: ResponseParams } }, async request =>

@@ -4,12 +4,13 @@ import type { AddressInfo } from 'node:net'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { decodeJwt } from 'jose'
 
 import { loadConfig } from '../../../../src/config.ts'
-import { uhpResponses, users } from '../../../../src/db/schema.ts'
+import { runners, uhpResponses, users } from '../../../../src/db/schema.ts'
 import { SUBPROTOCOL } from '../../../../src/plugins/runner-registry.ts'
+import { createUhpTurnRecorder } from '../../../../src/services/uhp-runners/recorder.ts'
 import { buildTestApp } from '../../../test-app.ts'
 
 type Frame = Record<string, any>
@@ -49,17 +50,20 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-// a runner of a new group, connected and welcomed; its frames arrive in order through next()
-const connectRunner = async (group = `macs-${crypto.randomUUID().slice(0, 8)}`) => {
-  const token = await app.runnerRegistry.create(user!.id, group, 'mac-1')
+// a runner of a new group, or the one of token reconnecting, connected and welcomed; its frames arrive in order
+// through next(), and the acks it gets in acks
+const connectRunner = async (group = `macs-${crypto.randomUUID().slice(0, 8)}`, token?: string) => {
+  token ??= await app.runnerRegistry.create(user!.id, group, 'mac-1')
   const socket = new WebSocket(`${origin.replace('http', 'ws')}/uhp/runner`, {
     headers: { authorization: `Bearer ${token}` },
     protocols: [SUBPROTOCOL],
   })
   const frames: Frame[] = []
+  const acks: Frame[] = []
   const waiting: ((frame: Frame) => void)[] = []
   socket.addEventListener('message', event => {
     const frame = JSON.parse(String(event.data))
+    if (frame.type === 'ack') return void acks.push(frame)
     const resolve = waiting.shift()
     if (resolve) resolve(frame)
     else frames.push(frame)
@@ -72,8 +76,9 @@ const connectRunner = async (group = `macs-${crypto.randomUUID().slice(0, 8)}`) 
     for (const frame of sent) socket.send(JSON.stringify(frame))
   }
   send(HELLO)
-  expect(await next()).toMatchObject({ type: 'welcome' })
-  return { group, socket, next, send }
+  const welcome = await next()
+  expect(welcome).toMatchObject({ type: 'welcome' })
+  return { group, token, socket, next, send, acks, welcome }
 }
 
 // a runner that last said hello, whose uhp:runner key names pod, with no socket on this pod
@@ -105,31 +110,31 @@ const get = (path: string) => fetch(`${origin}/api/v1${path}`, { headers }) as P
 
 // what a runner sends for a turn that answers text
 const answer = (turnId: string, text: string, nativeRef = 'native-1') => [
-  { type: 'turn.accepted', turn_id: turnId },
+  { type: 'turn.accepted', turn_id: turnId, seq: 0 },
   {
     type: 'turn.event',
     turn_id: turnId,
-    seq: 0,
+    seq: 1,
     event: { kind: 'session', native_ref: nativeRef, model: 'claude-sonnet-5-5' },
   },
   {
     type: 'turn.event',
     turn_id: turnId,
-    seq: 1,
+    seq: 2,
     event: { kind: 'item.added', index: 0, item: { type: 'message', content: [] } },
   },
-  { type: 'turn.event', turn_id: turnId, seq: 2, event: { kind: 'text.delta', index: 0, delta: text.slice(0, 2) } },
-  { type: 'turn.event', turn_id: turnId, seq: 3, event: { kind: 'text.delta', index: 0, delta: text.slice(2) } },
+  { type: 'turn.event', turn_id: turnId, seq: 3, event: { kind: 'text.delta', index: 0, delta: text.slice(0, 2) } },
+  { type: 'turn.event', turn_id: turnId, seq: 4, event: { kind: 'text.delta', index: 0, delta: text.slice(2) } },
   {
     type: 'turn.event',
     turn_id: turnId,
-    seq: 4,
+    seq: 5,
     event: { kind: 'item.done', index: 0, item: { type: 'message', content: [{ type: 'output_text', text }] } },
   },
   {
     type: 'turn.ended',
     turn_id: turnId,
-    seq: 5,
+    seq: 6,
     outcome: 'completed',
     model: 'claude-sonnet-5-5',
     usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 },
@@ -275,36 +280,36 @@ describe('POST /api/v1/responses', () => {
     const { turn_id } = await mac.next()
     const event = (seq: number, body: Frame) => ({ type: 'turn.event', turn_id, seq, event: body })
     mac.send(
-      { type: 'turn.accepted', turn_id },
-      event(0, { kind: 'item.added', index: 0, item: { type: 'reasoning', summary: [] } }),
-      event(1, { kind: 'reasoning.delta', index: 0, delta: 'Look first.' }),
-      event(2, {
+      { type: 'turn.accepted', turn_id, seq: 0 },
+      event(1, { kind: 'item.added', index: 0, item: { type: 'reasoning', summary: [] } }),
+      event(2, { kind: 'reasoning.delta', index: 0, delta: 'Look first.' }),
+      event(3, {
         kind: 'item.done',
         index: 0,
         item: { type: 'reasoning', summary: [{ type: 'summary_text', text: 'Look first.' }] },
       }),
-      event(3, {
+      event(4, {
         kind: 'item.added',
         index: 1,
         item: { type: 'function_call', call_id: 'toolu_1', name: 'Bash', arguments: '' },
       }),
-      event(4, { kind: 'arguments.delta', index: 1, delta: '{"command":"ls"}' }),
-      event(5, {
+      event(5, { kind: 'arguments.delta', index: 1, delta: '{"command":"ls"}' }),
+      event(6, {
         kind: 'item.done',
         index: 1,
         item: { type: 'function_call', call_id: 'toolu_1', name: 'Bash', arguments: '{"command":"ls"}' },
       }),
-      event(6, {
+      event(7, {
         kind: 'item.added',
         index: 2,
         item: { type: 'function_call_output', call_id: 'toolu_1', output: 'a.ts' },
       }),
-      event(7, {
+      event(8, {
         kind: 'item.done',
         index: 2,
         item: { type: 'function_call_output', call_id: 'toolu_1', output: 'a.ts' },
       }),
-      { type: 'turn.ended', turn_id, seq: 8, outcome: 'completed' }
+      { type: 'turn.ended', turn_id, seq: 9, outcome: 'completed' }
     )
 
     const response = await (await pending).json()
@@ -345,11 +350,11 @@ describe('POST /api/v1/responses', () => {
     const pending = post({ metadata: { harness_id: harnessId }, input: 'Say hello' })
     const { turn_id } = await mac.next()
     mac.send(
-      { type: 'turn.accepted', turn_id },
+      { type: 'turn.accepted', turn_id, seq: 0 },
       {
         type: 'turn.ended',
         turn_id,
-        seq: 0,
+        seq: 1,
         outcome: 'failed',
         error: { code: 'provider_error', message: 'overloaded' },
       }
@@ -362,14 +367,25 @@ describe('POST /api/v1/responses', () => {
     })
   })
 
-  test.skip('a runner socket closing mid-turn fails the turn ch_runner_lost, keeping its output, and frees the session', async () => {
+  test('a runner gone past UHP_RUNNER_GRACE_MS fails the turn ch_runner_lost, keeping its output, and frees the session', async () => {
     const lost = await connectRunner()
     const pending = post({ metadata: { harness_id: await newHarness(lost.group) }, input: 'Say hello' })
     const { turn_id } = await lost.next()
     lost.send(...answer(turn_id, 'Hello').slice(0, 4))
-    await Bun.sleep(50)
+    while (lost.acks.length < 4) await Bun.sleep(10)
+    const { id: runnerId } = (await app.runnerRegistry.verify(lost.token))!
+    const closedAt = new Date()
 
     lost.socket.close()
+    // the closed socket sets last_seen_at; it is then set back past the grace
+    const lastSeen = async () =>
+      (await app.db.select({ at: runners.lastSeenAt }).from(runners).where(eq(runners.id, runnerId)))[0]!.at!
+    while ((await lastSeen()) < closedAt) await Bun.sleep(10)
+    await app.db
+      .update(runners)
+      .set({ lastSeenAt: new Date(Date.now() - app.config.UHP_RUNNER_GRACE_MS - 1_000) })
+      .where(eq(runners.id, runnerId))
+    await app.uhp.recorder.sweep()
 
     const response = await (await pending).json()
     expect(response).toMatchObject({
@@ -377,7 +393,67 @@ describe('POST /api/v1/responses', () => {
       error: { type: 'server_error', code: 'ch_runner_lost' },
       output: [{ type: 'message', status: 'incomplete', content: [{ text: 'He' }] }],
     })
-    expect(await app.redis.exists(`uhp:busy:${response.metadata.session_id}`)).toBe(0)
+    const [row] = await app.db
+      .select({ sessionId: uhpResponses.sessionId })
+      .from(uhpResponses)
+      .where(eq(uhpResponses.id, response.id))
+    expect(
+      await app.db.$count(
+        uhpResponses,
+        and(eq(uhpResponses.sessionId, row!.sessionId!), eq(uhpResponses.status, 'in_progress'))
+      )
+    ).toBe(0)
+    // every pod sweeps: a second sweep leaves the failed response as it is
+    await app.uhp.recorder.sweep()
+    expect((await followAll(response.id)).filter(event => event.type === 'response.failed')).toHaveLength(1)
+  })
+
+  test('a runner still connected keeps its turn, though its last_seen_at is past UHP_RUNNER_GRACE_MS', async () => {
+    const runner = await connectRunner()
+    const pending = post({ metadata: { harness_id: await newHarness(runner.group) }, input: 'Say hello' })
+    const { turn_id } = await runner.next()
+    const frames = answer(turn_id, 'Hello')
+    runner.send(...frames.slice(0, 4))
+    while (runner.acks.length < 4) await Bun.sleep(10)
+    const { id: runnerId } = (await app.runnerRegistry.verify(runner.token))!
+    await app.db
+      .update(runners)
+      .set({ lastSeenAt: new Date(Date.now() - app.config.UHP_RUNNER_GRACE_MS - 1_000) })
+      .where(eq(runners.id, runnerId))
+
+    await app.uhp.recorder.sweep()
+    runner.send(...frames.slice(4))
+
+    expect(await (await pending).json()).toMatchObject({
+      status: 'completed',
+      output: [{ content: [{ text: 'Hello' }] }],
+    })
+    runner.socket.close()
+  })
+
+  test('a runner back within UHP_RUNNER_GRACE_MS keeps its turn: the sweep leaves it, and it ends with its whole output', async () => {
+    const runner = await connectRunner()
+    const pending = post({ metadata: { harness_id: await newHarness(runner.group) }, input: 'Say hello' })
+    const { turn_id } = await runner.next()
+    const frames = answer(turn_id, 'Hello')
+    runner.send(...frames.slice(0, 4))
+    while (runner.acks.length < 4) await Bun.sleep(10)
+    const { id: runnerId } = (await app.runnerRegistry.verify(runner.token))!
+    const closedAt = new Date()
+
+    runner.socket.close()
+    const lastSeen = async () =>
+      (await app.db.select({ at: runners.lastSeenAt }).from(runners).where(eq(runners.id, runnerId)))[0]!.at!
+    while ((await lastSeen()) < closedAt) await Bun.sleep(10)
+    await app.uhp.recorder.sweep()
+    const again = await connectRunner(runner.group, runner.token)
+    again.send(...frames.slice(4))
+
+    expect(await (await pending).json()).toMatchObject({
+      status: 'completed',
+      output: [{ content: [{ text: 'Hello' }] }],
+    })
+    again.socket.close()
   })
 
   test('gives the runner slot back when the turn ends', async () => {
@@ -456,7 +532,7 @@ describe('POST /api/v1/responses', () => {
     expect((await res.json()).error).toMatchObject(error)
   })
 
-  test.skip("drops a runner's frames for another runner's turn", async () => {
+  test("drops a runner's frames for another runner's turn", async () => {
     const other = await connectRunner()
     const pending = post({ metadata: { harness_id: harnessId }, input: 'Say hello' })
     const { turn_id } = await mac.next()
@@ -469,25 +545,92 @@ describe('POST /api/v1/responses', () => {
     other.socket.close()
   })
 
-  test.skip('a turn.start no pod can take fails ch_runner_lost at once', async () => {
+  test('a turn.start whose runner never answers turn.accepted fails ch_runner_lost after 10 s', async () => {
+    // this pod gets the frame but holds no socket of the runner, so it drops it
     const group = `macs-${crypto.randomUUID().slice(0, 8)}`
-    const runnerId = await registerRunner(group, 'gone-pod')
+    const runnerId = await registerRunner(group, hostname())
 
-    const res = await post({ input: 'Hi', metadata: { harness_id: await newHarness(group) } })
+    const pending = post({ input: 'Hi', metadata: { harness_id: await newHarness(group) } })
+    // the response's created_at is set back past the 10 s
+    const setBack = () =>
+      app.db
+        .update(uhpResponses)
+        .set({ createdAt: new Date(Date.now() - 11_000) })
+        .where(eq(uhpResponses.runnerId, runnerId))
+        .returning({ id: uhpResponses.id })
+    while (!(await setBack()).length) await Bun.sleep(10)
+    await app.uhp.recorder.sweep()
 
-    expect(await res.json()).toMatchObject({ status: 'failed', error: { code: 'ch_runner_lost' } })
+    expect(await (await pending).json()).toMatchObject({
+      status: 'failed',
+      error: { type: 'server_error', code: 'ch_runner_lost' },
+      output: [],
+    })
     expect(await app.redis.hget(`uhp:runner:${runnerId}`, 'running')).toBe('0')
   })
 
-  test.skip('a turn.start whose runner never answers turn.accepted fails ch_runner_lost after 10 s', async () => {
-    // this pod gets the frame but holds no socket of the runner, so it drops it
-    const group = `macs-${crypto.randomUUID().slice(0, 8)}`
-    await registerRunner(group, hostname())
+  test('a turn whose runner answered turn.accepted is not failed after 10 s, though it sent nothing more', async () => {
+    const pending = post({ metadata: { harness_id: harnessId }, input: 'Say hello' })
+    const { turn_id } = await mac.next()
+    mac.send({ type: 'turn.accepted', turn_id, seq: 0 })
+    while (!(await app.redis.exists(`uhp:frame-seq:${turn_id}`))) await Bun.sleep(10)
+    await app.db
+      .update(uhpResponses)
+      .set({ createdAt: new Date(Date.now() - 11_000) })
+      .where(eq(uhpResponses.id, turn_id))
+    await app.uhp.recorder.sweep()
 
-    const res = await post({ input: 'Hi', metadata: { harness_id: await newHarness(group) } })
+    mac.send(...answer(turn_id, 'Hello').slice(1))
+    expect(await (await pending).json()).toMatchObject({ status: 'completed' })
+  })
 
-    expect(await res.json()).toMatchObject({ status: 'failed', error: { code: 'ch_runner_lost' } })
-  }, 15_000)
+  test('a runner back after its response failed gets turn.cancel, and its later turn.event is acked and dropped', async () => {
+    const lost = await connectRunner()
+    const pending = post({ metadata: { harness_id: await newHarness(lost.group) }, input: 'Say hello' })
+    const { turn_id } = await lost.next()
+    const frames = answer(turn_id, 'Hello')
+    lost.send(...frames.slice(0, 4))
+    while (lost.acks.length < 4) await Bun.sleep(10)
+    const { id: runnerId } = (await app.runnerRegistry.verify(lost.token))!
+    const closedAt = new Date()
+
+    lost.socket.close()
+    // the closed socket sets last_seen_at; it is then set back past the grace
+    const lastSeen = async () =>
+      (await app.db.select({ at: runners.lastSeenAt }).from(runners).where(eq(runners.id, runnerId)))[0]!.at!
+    while ((await lastSeen()) < closedAt) await Bun.sleep(10)
+    await app.db
+      .update(runners)
+      .set({ lastSeenAt: new Date(Date.now() - app.config.UHP_RUNNER_GRACE_MS - 1_000) })
+      .where(eq(runners.id, runnerId))
+    await app.uhp.recorder.sweep()
+    expect(await (await pending).json()).toMatchObject({ status: 'failed', error: { code: 'ch_runner_lost' } })
+
+    const back = await connectRunner(lost.group, lost.token)
+    back.send(frames[4]!)
+
+    expect(await back.next()).toEqual({ type: 'turn.cancel', turn_id })
+    while (!back.acks.length) await Bun.sleep(10)
+    expect(back.acks).toEqual([{ type: 'ack', turn_id, seq: 4 }])
+    expect((await (await get(`/responses/${turn_id}`)).json()).output).toMatchObject([{ content: [{ text: 'He' }] }])
+    expect((await app.uhp.responses.getUHPEvents(turn_id)).at(-1)).toMatchObject({ type: 'response.failed' })
+    back.socket.close()
+  })
+
+  test('a runner that answers turn.accepted after its response failed gets turn.cancel', async () => {
+    const pending = post({ metadata: { harness_id: harnessId }, input: 'Say hello' })
+    const { turn_id } = await mac.next()
+    await app.db
+      .update(uhpResponses)
+      .set({ createdAt: new Date(Date.now() - 11_000) })
+      .where(eq(uhpResponses.id, turn_id))
+    await app.uhp.recorder.sweep()
+    expect(await (await pending).json()).toMatchObject({ status: 'failed', error: { code: 'ch_runner_lost' } })
+
+    mac.send({ type: 'turn.accepted', turn_id, seq: 0 })
+
+    expect(await mac.next()).toEqual({ type: 'turn.cancel', turn_id })
+  })
 
   test('refuses a continued session named with another harness with 409 harness_mismatch', async () => {
     const first = await (await runTask({ input: 'Say hello' })).res.json()
@@ -585,11 +728,11 @@ describe('POST /api/v1/responses', () => {
     const pending = post({ metadata: { harness_id: harnessId }, input: 'Say hello' })
     const { turn_id } = await mac.next()
     mac.send(
-      { type: 'turn.accepted', turn_id },
+      { type: 'turn.accepted', turn_id, seq: 0 },
       {
         type: 'turn.ended',
         turn_id,
-        seq: 0,
+        seq: 1,
         outcome: 'failed',
         error: { code: 'provider_error', message: 'overloaded' },
       }
@@ -661,14 +804,14 @@ describe('stopping a turn', () => {
     const start = await runner.next()
     const id = start.turn_id as string
     runner.send(
-      { type: 'turn.accepted', turn_id: id },
+      { type: 'turn.accepted', turn_id: id, seq: 0 },
       {
         type: 'turn.event',
         turn_id: id,
-        seq: 0,
+        seq: 1,
         event: { kind: 'item.added', index: 0, item: { type: 'message', content: [] } },
       },
-      { type: 'turn.event', turn_id: id, seq: 1, event: { kind: 'text.delta', index: 0, delta: 'Half' } }
+      { type: 'turn.event', turn_id: id, seq: 2, event: { kind: 'text.delta', index: 0, delta: 'Half' } }
     )
     while ((await app.redis.xlen(`uhp:events:${id}`)) < 4) await Bun.sleep(10)
     return { runner, pending, start, id }
@@ -688,7 +831,7 @@ describe('stopping a turn', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ id, status: 'in_progress' })
     expect(await runner.next()).toEqual({ type: 'turn.cancel', turn_id: id })
-    runner.send(stopped(id, 2, 'cancelled'))
+    runner.send(stopped(id, 3, 'cancelled'))
 
     expect(await (await pending).json()).toMatchObject({
       status: 'cancelled',
@@ -715,7 +858,7 @@ describe('stopping a turn', () => {
   test('a turn its runner stopped for a spent budget ends incomplete with that budget as the reason', async () => {
     for (const reason of ['max_steps', 'timeout']) {
       const { runner, pending, id } = await startTurn()
-      runner.send(stopped(id, 2, reason))
+      runner.send(stopped(id, 3, reason))
 
       expect(await (await pending).json()).toMatchObject({
         status: 'incomplete',
@@ -767,7 +910,7 @@ describe('stopping a turn', () => {
 
     const answered = cancel(`/sessions/${start.session_id}/cancel`)
     expect(await runner.next()).toEqual({ type: 'turn.cancel', turn_id: id })
-    runner.send(stopped(id, 2, 'cancelled'))
+    runner.send(stopped(id, 3, 'cancelled'))
 
     expect(await (await answered).json()).toEqual({ id: start.session_id, status: 'cancelled' })
     expect((await (await pending).json()).status).toBe('cancelled')
@@ -802,7 +945,7 @@ describe('stopping a turn', () => {
     const second = await cancel(`/responses/${id}/cancel`)
     expect(await runner.next()).toEqual({ type: 'turn.cancel', turn_id: id })
     expect(await runner.next()).toEqual({ type: 'turn.cancel', turn_id: id })
-    runner.send(stopped(id, 2, 'cancelled'))
+    runner.send(stopped(id, 3, 'cancelled'))
 
     expect((await first.json()).status).toBe('in_progress')
     expect((await second.json()).status).toBe('in_progress')
@@ -815,7 +958,7 @@ describe('stopping a turn', () => {
 
     await cancel(`/responses/${id}/cancel`)
     expect(await runner.next()).toEqual({ type: 'turn.cancel', turn_id: id })
-    runner.send({ type: 'turn.ended', turn_id: id, seq: 2, outcome: 'completed', model: 'claude-sonnet-5-5' })
+    runner.send({ type: 'turn.ended', turn_id: id, seq: 3, outcome: 'completed', model: 'claude-sonnet-5-5' })
 
     expect((await (await pending).json()).status).toBe('completed')
     expect((await followAll(id)).at(-1)!.type).toBe('response.completed')
@@ -824,7 +967,7 @@ describe('stopping a turn', () => {
   test('a turn stopped with no reason ends cancelled', async () => {
     const { runner, pending, id } = await startTurn()
 
-    runner.send({ type: 'turn.ended', turn_id: id, seq: 2, outcome: 'stopped' })
+    runner.send({ type: 'turn.ended', turn_id: id, seq: 3, outcome: 'stopped' })
 
     expect(await (await pending).json()).toMatchObject({ status: 'cancelled', incomplete_details: null })
   })
@@ -835,10 +978,10 @@ describe('stopping a turn', () => {
       {
         type: 'turn.event',
         turn_id: id,
-        seq: 2,
+        seq: 3,
         event: { kind: 'session', native_ref: 'native-c', model: 'claude-sonnet-5-5' },
       },
-      stopped(id, 3, 'cancelled')
+      stopped(id, 4, 'cancelled')
     )
     expect((await (await pending).json()).status).toBe('cancelled')
 
@@ -851,12 +994,219 @@ describe('stopping a turn', () => {
   })
 })
 
+describe('a runner reconnecting', () => {
+  const runningOf = async (group: string) => {
+    const [runner] = (await app.runnerRegistry.list({ limit: 1_000, offset: 0 })).items.filter(
+      item => item.group === group
+    )
+    return app.redis.hget(`uhp:runner:${runner!.id}`, 'running')
+  }
+
+  test('each turn frame the server handles is acked with its seq on the socket it came on', async () => {
+    const runner = await connectRunner()
+    const pending = post({ metadata: { harness_id: await newHarness(runner.group) }, input: 'Say hello' })
+    const start = await runner.next()
+    runner.send(...answer(start.turn_id, 'Hello'))
+    await (await pending).json()
+
+    while (runner.acks.length < 7) await Bun.sleep(10)
+    expect(runner.acks).toEqual([0, 1, 2, 3, 4, 5, 6].map(seq => ({ type: 'ack', turn_id: start.turn_id, seq })))
+  })
+
+  test("a reconnected runner's turn goes on: a frame sent again is not stored twice, and it ends with its whole output", async () => {
+    const runner = await connectRunner()
+    const pending = post({ metadata: { harness_id: await newHarness(runner.group) }, input: 'Work' })
+    const { turn_id: id } = await runner.next()
+    runner.send(
+      { type: 'turn.accepted', turn_id: id, seq: 0 },
+      {
+        type: 'turn.event',
+        turn_id: id,
+        seq: 1,
+        event: { kind: 'item.added', index: 0, item: { type: 'message', content: [] } },
+      },
+      { type: 'turn.event', turn_id: id, seq: 2, event: { kind: 'text.delta', index: 0, delta: 'Half' } }
+    )
+    while (runner.acks.length < 3) await Bun.sleep(10)
+    runner.socket.close()
+
+    const again = await connectRunner(runner.group, runner.token)
+    expect(await runningOf(runner.group)).toBe('1')
+    again.send(
+      { type: 'turn.event', turn_id: id, seq: 2, event: { kind: 'text.delta', index: 0, delta: 'Half' } },
+      { type: 'turn.event', turn_id: id, seq: 3, event: { kind: 'text.delta', index: 0, delta: ' done' } },
+      { type: 'turn.ended', turn_id: id, seq: 4, outcome: 'stopped', reason: 'cancelled' }
+    )
+
+    expect(await (await pending).json()).toMatchObject({
+      status: 'cancelled',
+      output: [{ type: 'message', status: 'incomplete', content: [{ text: 'Half done' }] }],
+    })
+    const events = await followAll(id)
+    expect(events.map(event => event.sequence_number)).toEqual(events.map((_, i) => i))
+    expect(events.filter(event => event.type === 'response.output_text.delta').map(event => event.delta)).toEqual([
+      'Half',
+      ' done',
+    ])
+    while (again.acks.length < 3) await Bun.sleep(10)
+    expect(again.acks.map(ack => ack.seq)).toEqual([2, 3, 4])
+    expect(await runningOf(runner.group)).toBe('0')
+  })
+
+  test('a frame sent again for a turn that has ended is acked and dropped', async () => {
+    const runner = await connectRunner()
+    const pending = post({ metadata: { harness_id: await newHarness(runner.group) }, input: 'Say hello' })
+    const start = await runner.next()
+    runner.send(...answer(start.turn_id, 'Hello'))
+    const done = await (await pending).json()
+    runner.socket.close()
+    const stored = await app.redis.xlen(`uhp:events:${done.id}`)
+
+    const again = await connectRunner(runner.group, runner.token)
+    again.send({ type: 'turn.event', turn_id: done.id, seq: 4, event: { kind: 'text.delta', index: 0, delta: 'llo' } })
+
+    while (!again.acks.length) await Bun.sleep(10)
+    expect(again.acks).toEqual([{ type: 'ack', turn_id: done.id, seq: 4 }])
+    expect(await app.redis.xlen(`uhp:events:${done.id}`)).toBe(stored)
+    expect(await runningOf(runner.group)).toBe('0')
+  })
+
+  test('a turn whose turn.accepted was lost while the socket was down goes on with the frames sent again', async () => {
+    const runner = await connectRunner()
+    const pending = post({ metadata: { harness_id: await newHarness(runner.group) }, input: 'Say hello' })
+    const { turn_id } = await runner.next()
+    // the socket is down when the CLI starts, so nothing reaches the server
+    runner.socket.close()
+
+    // the runner sends every frame not acked again, turn.accepted first
+    const again = await connectRunner(runner.group, runner.token)
+    again.send(...answer(turn_id, 'Hello'))
+
+    expect(await (await pending).json()).toMatchObject({
+      status: 'completed',
+      output: [{ content: [{ text: 'Hello' }] }],
+    })
+    again.socket.close()
+  })
+
+  test('a pod that did not start the turn adopts it from its stored events, and keeps uhp:frame-seq', async () => {
+    const runner = await connectRunner()
+    const { id: runnerId } = (await app.runnerRegistry.verify(runner.token))!
+    const pending = post({ metadata: { harness_id: await newHarness(runner.group) }, input: 'Work' })
+    const { turn_id: id } = await runner.next()
+    runner.send(
+      { type: 'turn.accepted', turn_id: id, seq: 0 },
+      {
+        type: 'turn.event',
+        turn_id: id,
+        seq: 1,
+        event: { kind: 'item.added', index: 0, item: { type: 'message', content: [] } },
+      },
+      { type: 'turn.event', turn_id: id, seq: 2, event: { kind: 'text.delta', index: 0, delta: 'Half' } }
+    )
+    while (runner.acks.length < 3) await Bun.sleep(10)
+    expect(await app.redis.get(`uhp:frame-seq:${id}`)).toBe('2')
+
+    // the recorder of another pod, which never saw the turn start
+    const other = createUhpTurnRecorder({
+      db: app.db,
+      responses: app.uhp.responses,
+      redis: app.redis,
+      runners: app.runnerRegistry,
+      graceMs: app.config.UHP_RUNNER_GRACE_MS,
+    })
+    const acked: number[] = []
+    const receive = (frame: Frame) =>
+      other.receive(runnerId, { ...frame, reply: () => {}, ack: () => acked.push(frame.seq) } as never)
+    receive({ type: 'turn.event', turn_id: id, seq: 2, event: { kind: 'text.delta', index: 0, delta: 'Half' } })
+    receive({ type: 'turn.event', turn_id: id, seq: 3, event: { kind: 'text.delta', index: 0, delta: ' done' } })
+    receive({ type: 'turn.ended', turn_id: id, seq: 4, outcome: 'stopped', reason: 'cancelled' })
+
+    expect(await (await pending).json()).toMatchObject({
+      status: 'cancelled',
+      output: [{ type: 'message', content: [{ text: 'Half done' }] }],
+    })
+    while (acked.length < 3) await Bun.sleep(10)
+    expect(acked).toEqual([2, 3, 4])
+    const events = await followAll(id)
+    const [added] = events.filter(event => event.type === 'response.output_item.added')
+    expect(events.filter(event => event.type === 'response.output_text.delta')).toMatchObject([
+      { item_id: added!.item.id, delta: 'Half' },
+      { item_id: added!.item.id, delta: ' done' },
+    ])
+    expect(await app.redis.get(`uhp:frame-seq:${id}`)).toBeNull()
+    runner.socket.close()
+  })
+})
+
 describe('GET /api/v1/responses/{id}', () => {
   test('an unknown response answers 404 response_not_found', async () => {
     const res = await get('/responses/resp_unknown')
 
     expect(res.status).toBe(404)
     expect((await res.json()).error.code).toBe('response_not_found')
+  })
+
+  const follow = async (id: string, query = '', fields: Record<string, string> = {}) => {
+    const res = await fetch(`${origin}/api/v1/responses/${id}?stream=true${query}`, {
+      headers: { authorization: headers.authorization, ...fields },
+    })
+    expect(res.headers.get('content-type')).toBe('text/event-stream')
+    return eventsOf(await res.text())
+  }
+
+  test('?stream=true streams the events from 0, after starting_after, or after Last-Event-ID, to the terminal one', async () => {
+    const done = await (await runTask({ input: 'Say hello' })).res.json()
+
+    const all = await follow(done.id)
+    const fromQuery = await follow(done.id, '&starting_after=2')
+    const fromHeader = await follow(done.id, '', { 'last-event-id': '2' })
+
+    expect(all.map(event => event.sequence_number)).toEqual(all.map((_, i) => i))
+    expect(all.at(-1)).toMatchObject({ type: 'response.completed', response: done })
+    expect(fromQuery).toEqual(all.slice(3))
+    expect(fromHeader).toEqual(all.slice(3))
+    expect(await follow(done.id, `&starting_after=${all.at(-1)!.sequence_number}`)).toEqual([])
+  })
+
+  test('background: true answers in_progress at once; a follower then gets the events live, to the end', async () => {
+    const res = await post({ metadata: { harness_id: harnessId }, input: 'Say hello', background: true })
+    const start = await mac.next()
+    const created = await res.json()
+    const following = follow(created.id)
+    mac.send(...answer(start.turn_id, 'Hello'))
+
+    expect(created).toMatchObject({ id: start.turn_id, status: 'in_progress', output: [] })
+    expect(created.metadata.ignored_fields).toBeUndefined()
+    const events = await following
+    expect(events[0]).toMatchObject({ type: 'response.created', sequence_number: 0 })
+    expect(events.at(-1)).toMatchObject({ type: 'response.completed', response: { status: 'completed' } })
+  })
+
+  test("after a task's events expire, the stream is its terminal event alone, with its sequence_number", async () => {
+    const done = await (await runTask({ input: 'Say hello' })).res.json()
+    const terminal = (await follow(done.id)).at(-1)!
+    await app.redis.del(`uhp:events:${done.id}`)
+
+    expect(await follow(done.id)).toEqual([terminal])
+    expect(await follow(done.id, `&starting_after=${terminal.sequence_number}`)).toEqual([])
+  })
+
+  test('streaming an unknown response answers 404; a starting_after or Last-Event-ID below 0 or not a number answers 400', async () => {
+    const done = await (await runTask({ input: 'Say hello' })).res.json()
+
+    const unknown = await get('/responses/resp_unknown?stream=true')
+    const query = await get(`/responses/${done.id}?stream=true&starting_after=-1`)
+    const header = (await fetch(`${origin}/api/v1/responses/${done.id}?stream=true`, {
+      headers: { authorization: headers.authorization, 'last-event-id': 'abc' },
+    })) as Answer
+
+    expect(unknown.status).toBe(404)
+    expect((await unknown.json()).error.code).toBe('response_not_found')
+    expect(query.status).toBe(400)
+    expect((await query.json()).error).toMatchObject({ code: 'invalid_input', param: 'starting_after' })
+    expect(header.status).toBe(400)
+    expect((await header.json()).error).toMatchObject({ code: 'invalid_input', param: 'last-event-id' })
   })
 })
 

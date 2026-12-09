@@ -4,6 +4,8 @@ import { createUhpHarnessService } from '../services/uhp-harnesses/index.ts'
 import { createUhpResponseService } from '../services/uhp-responses/index.ts'
 import { createUhpTurnRecorder } from '../services/uhp-runners/recorder.ts'
 
+const SWEEP_EVERY_MS = 10_000
+
 declare module 'fastify' {
   interface FastifyInstance {
     uhp: {
@@ -19,7 +21,7 @@ export const uhp = fp(
   async app => {
     const harnesses = createUhpHarnessService({
       db: app.db,
-      redis: app.redis,
+      registry: app.runnerRegistry,
       dataEncryptionKey: app.config.DATA_ENCRYPTION_KEY,
       workspaceService: app.services.workspaces,
       publicUrl: app.config.PUBLIC_URL,
@@ -37,11 +39,25 @@ export const uhp = fp(
       publicUrl: app.config.PUBLIC_URL,
     })
 
-    const recorder = createUhpTurnRecorder({ responses })
+    const recorder = createUhpTurnRecorder({
+      db: app.db,
+      responses,
+      redis: app.redis,
+      runners: app.runnerRegistry,
+      graceMs: app.config.UHP_RUNNER_GRACE_MS,
+    })
 
     app.decorate('uhp', { harnesses, responses, recorder })
 
+    // the turn sweep runs on every pod
+    const sweeping = setInterval(
+      () => void recorder.sweep().catch(err => app.log.error({ err }, 'turn sweep failed')),
+      SWEEP_EVERY_MS
+    )
+    sweeping.unref()
+
     app.addHook('onClose', async () => {
+      clearInterval(sweeping)
       responses.close()
     })
   },

@@ -1,0 +1,1 @@
+ALTER TABLE "uhp_responses" ADD COLUMN "last_sequence" integer;
