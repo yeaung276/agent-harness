@@ -1,0 +1,76 @@
+name: release sdk/runner
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'sdk/runner/**'
+      - '.github/workflows/release-sdk-runner.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  # npm trusted publishing: npm exchanges the workflow's OIDC token for a publish token
+  id-token: write
+
+concurrency:
+  group: release-sdk-runner
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/runner
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+
+      # trusted publishing needs npm 11.5.1 or later
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - run: npm install -g npm@latest
+
+      - run: bun install --frozen-lockfile
+
+      - run: bun run typecheck
+
+      # the package is its TypeScript source, run by bun, so there is no build
+      - run: bun run test
+
+      # a version is published once: when sdk/runner/package.json has one that isn't on npm yet
+      - id: version
+        run: |
+          name=$(jq -r .name package.json)
+          version=$(jq -r .version package.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if npm view "$name@$version" version > /dev/null 2>&1; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            echo "$name@$version is already on npm; nothing to publish"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # the registry can refuse a version that npm view doesn't show yet; that version is published already
+      - id: publish
+        if: steps.version.outputs.new == 'true'
+        run: |
+          if npm publish --provenance --access public 2>&1 | tee "$RUNNER_TEMP/publish.log"; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          elif grep -q "cannot publish over the previously published" "$RUNNER_TEMP/publish.log"; then
+            echo "${{ steps.version.outputs.version }} is already on npm; nothing to publish"
+          else
+            exit 1
+          fi
+
+      - if: steps.publish.outputs.published == 'true'
+        run: |
+          git tag "sdk-runner-v${{ steps.version.outputs.version }}" "$GITHUB_SHA"
+          git push origin "sdk-runner-v${{ steps.version.outputs.version }}"

@@ -1,13 +1,19 @@
 <% layout('./app') %>
 <div class="px-8 py-6">
   <h1 class="text-xl font-semibold tracking-tight">Runners</h1>
-  <p class="mt-1 text-sm text-gray-600">Machines that run Claude Code or Codex for UHP tasks. Adding a runner gives the command that connects its machine. Deleting a runner disconnects it within 10 seconds.</p>
+  <p class="mt-1 text-sm text-gray-600">Machines that run Claude Code or Codex for UHP tasks. Adding a runner gives the commands that set up its machine. Deleting a runner disconnects it within 10 seconds.</p>
 
   <% if (it.created) { %>
-  <div class="mt-6 rounded-lg border border-green-200 bg-green-50 p-4">
-    <p class="text-sm font-medium text-green-900">Run this on the machine of <%= it.created.name %>. Copy it now: it holds the runner's token, which you won't be able to see again.</p>
-    <code class="mt-2 block select-all break-all rounded-md border border-green-200 bg-white px-3 py-2 font-mono text-sm">bunx @code-harness/runner --server <span data-origin>&lt;this server&gt;</span> --token <%= it.created.token %></code>
-    <p class="mt-2 text-xs text-green-900">The machine needs Bun, and Claude Code or Codex installed and logged in.</p>
+  <div class="mt-6 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-900">
+    <p class="font-medium">Set up the machine of <%= it.created.name %>. Copy these now: they hold the runner's token, which you won't be able to see again.</p>
+    <ol class="mt-2 list-decimal space-y-2 pl-5">
+      <li>Install Bun, and Claude Code or Codex, logged in.</li>
+      <li><code class="mt-1 block select-all break-all rounded-md border border-green-200 bg-white px-3 py-2 font-mono text-sm text-gray-900">bun add -g @code-harness/runner</code></li>
+      <li><code class="mt-1 block select-all break-all rounded-md border border-green-200 bg-white px-3 py-2 font-mono text-sm text-gray-900">code-harness-runner install --server <span data-origin>&lt;this server&gt;</span> --token <%= it.created.token %></code></li>
+    </ol>
+    <p class="mt-3 text-xs">It runs in the background and starts at each login on macOS, Linux and Windows. On Linux, <code class="font-mono">loginctl enable-linger $USER</code> starts it at boot. To remove it: <code class="font-mono">code-harness-runner uninstall</code></p>
+    <p class="mt-3 text-xs">To run it in this terminal instead:</p>
+    <code class="mt-1 block select-all break-all rounded-md border border-green-200 bg-white px-3 py-2 font-mono text-xs text-gray-900">bunx @code-harness/runner --server <span data-origin>&lt;this server&gt;</span> --token <%= it.created.token %></code>
   </div>
   <script>
     document.querySelectorAll('[data-origin]').forEach(element => {

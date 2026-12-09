@@ -2658,8 +2658,9 @@
           </table>
 
           <h4>The runner on a machine</h4>
-          <p>An admin adds a runner on the Runners page of the web app, which shows its <code>rnr_</code> token once. The machine runs:</p>
-<pre class="schema"><code>bunx @code-harness/runner \
+          <p>An admin adds a runner on the Runners page of the web app, which shows its <code>rnr_</code> token once. The machine installs the runner, which then runs in the background from each login:</p>
+<pre class="schema"><code>bun add -g @code-harness/runner
+code-harness-runner install \
   --server https://harness.example.com \
   --token rnr_… \
   --slots 2 \
@@ -2673,11 +2674,24 @@
               <tr><td><code>--server</code></td><td><code>CH_SERVER</code></td><td>—</td><td>The server's URL; the socket is <code>wss://&lt;host&gt;/uhp/runner</code></td></tr>
               <tr><td><code>--token</code></td><td><code>CH_RUNNER_TOKEN</code></td><td>—</td><td>The runner's <code>rnr_</code> token</td></tr>
               <tr><td><code>--slots</code></td><td><code>CH_RUNNER_SLOTS</code></td><td><code>2</code></td><td>Turns at once</td></tr>
-              <tr><td><code>--bases</code></td><td><code>CH_RUNNER_BASES</code></td><td><code>claude-code,codex</code></td><td>Bases offered. Each is ready when <code>claude --version</code> or <code>codex --version</code> succeeds.</td></tr>
+              <tr><td><code>--bases</code></td><td><code>CH_RUNNER_BASES</code></td><td><code>claude-code,codex</code></td><td>Bases offered. Each is ready when its CLI is installed and logged in: <code>claude --version</code> and <code>claude auth status</code>, or <code>codex --version</code> and <code>codex login status</code>, succeed.</td></tr>
               <tr><td><code>--models</code></td><td><code>CH_RUNNER_MODELS</code></td><td>—</td><td><code>&lt;base&gt;=&lt;model&gt;,…</code>, once per base, space-separated in the env; the first model is the base's default</td></tr>
-              <tr><td><code>--home</code></td><td><code>CH_RUNNER_HOME</code></td><td><code>~/.code-harness-runner</code></td><td>Scratch directories and per-turn files</td></tr>
+              <tr><td><code>--home</code></td><td><code>CH_RUNNER_HOME</code></td><td><code>~/.code-harness-runner</code></td><td>Scratch directories, per-turn files and <code>runner.json</code></td></tr>
             </tbody>
           </table>
+          <p>An option given neither as a flag nor in the env comes from <code>&lt;home&gt;/runner.json</code>.</p>
+          <p><code>install</code> runs each base's CLI and prints what it found, with how to install and log in to a CLI that is not ready; with no base ready it installs nothing. It connects once with the token, and installs nothing when the server does not answer <code>welcome</code>. It then saves the server, token, slots, bases and models in <code>&lt;home&gt;/runner.json</code>, readable by the user alone, and registers a service of the user's that runs <code>bun &lt;the runner&gt; --home &lt;home&gt;</code> with the PATH <code>install</code> had and <code>CH_RUNNER_SERVICE=1</code>. Run from bunx's copy in the temp directory, it asks for <code>bun add -g</code> first. Running it again replaces the earlier install. <code>code-harness-runner uninstall [--home &lt;dir&gt;]</code> stops and unregisters the service, and removes its file and <code>runner.json</code>. Without a command the runner runs in the terminal: <code>bunx @code-harness/runner --server … --token …</code>.</p>
+          <table>
+            <thead>
+              <tr><th>OS</th><th>Service</th><th>Starts</th><th>Restarted</th><th>Logs</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>macOS</td><td>launchd agent <code>~/Library/LaunchAgents/com.code-harness.runner.plist</code></td><td>At login</td><td>After a non-zero exit, at most every 10 s</td><td><code>&lt;home&gt;/runner.log</code></td></tr>
+              <tr><td>Linux</td><td>systemd user service <code>~/.config/systemd/user/code-harness-runner.service</code></td><td>At login; at boot after <code>loginctl enable-linger</code></td><td>After a non-zero exit, 10 s later</td><td><code>journalctl --user -u code-harness-runner</code></td></tr>
+              <tr><td>Windows</td><td>Task Scheduler task <code>code-harness-runner</code>, running <code>&lt;home&gt;\runner.cmd</code></td><td>At logon</td><td>No</td><td><code>&lt;home&gt;\runner.log</code></td></tr>
+            </tbody>
+          </table>
+          <p>With <code>CH_RUNNER_SERVICE=1</code>, a runner the server closes with 4401 or 4409 exits 0, and the service leaves it stopped.</p>
           <p>The CLIs use the machine's own login: <code>claude</code>'s Claude account or <code>ANTHROPIC_API_KEY</code>, <code>codex</code>'s ChatGPT login or <code>OPENAI_API_KEY</code>. The server never sends provider credentials.</p>
 
           <h4>Files on the machine</h4>
@@ -2686,6 +2700,7 @@
               <tr><th>Path</th><th>Holds</th><th>Removed</th></tr>
             </thead>
             <tbody>
+              <tr><td><code>~/.code-harness-runner/runner.json</code></td><td>The options <code>install</code> saved, the token among them; mode 600</td><td>By <code>uninstall</code></td></tr>
               <tr><td><code>~/.code-harness-runner/sessions/&lt;session id&gt;/</code></td><td>Nothing; the CLI's working directory for every turn of the session</td><td>30 days after its last turn</td></tr>
               <tr><td><code>~/.code-harness-runner/turns/&lt;resp id&gt;/</code></td><td>The prompt file of one turn, and Claude's <code>mcp.json</code></td><td>When the turn ends</td></tr>
               <tr><td><code>~/.claude/projects/&lt;cwd&gt;/&lt;uuid&gt;.jsonl</code></td><td>Claude's native session</td><td>By Claude Code</td></tr>

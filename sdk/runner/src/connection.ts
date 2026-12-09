@@ -1,7 +1,7 @@
 import { constants, hostname } from 'node:os'
 
 import pkg from '../package.json' with { type: 'json' }
-import { detectBases } from './bases.ts'
+import { type Base, detectBases } from './bases.ts'
 import type { TurnStart } from './frames.ts'
 import { createTurns } from './turns.ts'
 
@@ -27,6 +27,38 @@ export type RunnerOptions = {
 }
 
 const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`)
+
+// connects once, says hello and closes at the welcome; resolves the runner's name, or rejects with why it got none
+export const checkConnection = (options: RunnerOptions, bases: Base[]) =>
+  new Promise<string>((resolve, reject) => {
+    const url = new URL('/uhp/runner', options.server)
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+    const socket = new WebSocket(url, {
+      headers: { authorization: `Bearer ${options.token}` },
+      protocols: [SUBPROTOCOL],
+    })
+    socket.addEventListener('open', () => {
+      socket.send(
+        JSON.stringify({
+          type: 'hello',
+          runner_version: pkg.version,
+          hostname: hostname(),
+          os: `${process.platform}-${process.arch}`,
+          slots: options.slots,
+          bases,
+        })
+      )
+    })
+    socket.addEventListener('message', event => {
+      const frame = JSON.parse(String(event.data))
+      if (frame.type !== 'welcome') return
+      resolve(frame.name)
+      socket.close(1000)
+    })
+    socket.addEventListener('close', event =>
+      reject(new Error(FINAL_CLOSES[event.code] ?? `Could not connect to ${options.server} (${event.code})`))
+    )
+  })
 
 // keeps a socket to the server open, reconnecting after it drops; rejects once the server will not take the runner
 export const run = async (options: RunnerOptions) => {

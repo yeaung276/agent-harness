@@ -49,13 +49,19 @@ describe('Runners page', () => {
     expect(list.body).toContain(token!.slice(0, 8))
   })
 
-  test('adding a runner gives the command that runs it, with its token and this server', async () => {
+  test('adding a runner gives the commands that install it and that run it in a terminal, with its token and this server', async () => {
     const { cookies } = await signIn()
 
     const { res, token } = await addRunner(cookies)
 
-    expect(res.body).toContain(`bunx @code-harness/runner --server <span data-origin>`)
-    expect(res.body).toContain(`--token ${token}</code>`)
+    expect(res.body).toContain('bun add -g @code-harness/runner</code>')
+    expect(res.body).toContain(
+      `code-harness-runner install --server <span data-origin>&lt;this server&gt;</span> --token ${token}</code>`
+    )
+    expect(res.body).toContain(
+      `bunx @code-harness/runner --server <span data-origin>&lt;this server&gt;</span> --token ${token}</code>`
+    )
+    expect(res.body).toContain('code-harness-runner uninstall')
     expect(res.body).toContain('element.textContent = location.origin')
   })
 

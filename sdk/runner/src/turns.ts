@@ -29,10 +29,16 @@ async function* jsonLines(stream: ReadableStream<Uint8Array>) {
   } catch {}
 }
 
-// signals a CLI's process group, which holds the CLI and every process it started; a group already gone is fine
+// signals a CLI's process group, which holds the CLI and every process it started; a group already gone is fine.
+// Windows has no process groups: taskkill /T stops the CLI's process tree, /F forcibly
 const signalGroup = (proc: Bun.Subprocess, signal: NodeJS.Signals) => {
   try {
-    process.kill(-proc.pid, signal)
+    if (process.platform === 'win32')
+      Bun.spawn(['taskkill', '/pid', String(proc.pid), '/T', ...(signal === 'SIGKILL' ? ['/F'] : [])], {
+        stdout: 'ignore',
+        stderr: 'ignore',
+      })
+    else process.kill(-proc.pid, signal)
   } catch {}
 }
 
