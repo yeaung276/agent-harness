@@ -93,12 +93,12 @@ describe('UHP page, Responses tab', () => {
       store: true,
     })
     const { turn_id } = await nextStart()
-    socket.send(JSON.stringify({ type: 'turn.accepted', turn_id }))
+    socket.send(JSON.stringify({ type: 'turn.accepted', turn_id, seq: 0 }))
     socket.send(
       JSON.stringify({
         type: 'turn.event',
         turn_id,
-        seq: 0,
+        seq: 1,
         event: {
           kind: 'item.done',
           index: 0,
@@ -106,7 +106,7 @@ describe('UHP page, Responses tab', () => {
         },
       })
     )
-    socket.send(JSON.stringify({ type: 'turn.ended', turn_id, seq: 1, outcome: 'completed', model: MODEL }))
+    socket.send(JSON.stringify({ type: 'turn.ended', turn_id, seq: 2, outcome: 'completed', model: MODEL }))
 
     const res = await pending
     expect(res.headers.get('content-type')).toBe('text/event-stream')
