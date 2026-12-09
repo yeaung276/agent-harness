@@ -37,7 +37,11 @@ export const detectBases = (bases: string[], models: Record<string, string[]>) =
       if (exitCode !== 0 || !version)
         return { base, version: null, ready: false, reason: `${command} --version exited ${exitCode}`, models: offered }
 
-      const login = Bun.spawn([command, ...LOGIN_CHECKS[base]!], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })
+      const login = Bun.spawn([command, ...LOGIN_CHECKS[base]!], {
+        stdin: 'ignore',
+        stdout: 'ignore',
+        stderr: 'ignore',
+      })
       if ((await login.exited) !== 0)
         return { base, version, ready: false, reason: `${command} not logged in`, models: offered }
 

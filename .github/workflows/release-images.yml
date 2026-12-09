@@ -17,7 +17,9 @@ permissions:
 
 concurrency:
   group: release-images
-  cancel-in-progress: false
+  # a newer push cancels an older run: the newest run releases the version in harness/package.json, and a version is
+  # released once, when it has no harness-v<version> tag yet
+  cancel-in-progress: true
 
 jobs:
   test:

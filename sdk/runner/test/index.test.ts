@@ -62,7 +62,13 @@ describe('index', () => {
     const url = serve(4401)
     await writeFile(
       join(dir, 'home', 'runner.json'),
-      JSON.stringify({ server: url, token: TOKEN, slots: 3, bases: ['claude-code'], models: { 'claude-code': ['m-1'] } })
+      JSON.stringify({
+        server: url,
+        token: TOKEN,
+        slots: 3,
+        bases: ['claude-code'],
+        models: { 'claude-code': ['m-1'] },
+      })
     )
 
     const { stdout } = await start(['--home', join(dir, 'home')])

@@ -17,7 +17,10 @@ const PLATFORMS: Record<
 > = {
   darwin: {
     file: user => join(user, 'Library', 'LaunchAgents', 'com.code-harness.runner.plist'),
-    installs: file => [`launchctl bootout gui/${UID}/com.code-harness.runner`, `launchctl bootstrap gui/${UID} ${file}`],
+    installs: file => [
+      `launchctl bootout gui/${UID}/com.code-harness.runner`,
+      `launchctl bootstrap gui/${UID} ${file}`,
+    ],
     uninstalls: [`launchctl bootout gui/${UID}/com.code-harness.runner`],
   },
   linux: {

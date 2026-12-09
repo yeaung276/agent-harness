@@ -189,7 +189,13 @@ then: code-harness-runner install --server … --token …`)
   await writeFile(
     config,
     JSON.stringify(
-      { server: options.server, token: options.token, slots: options.slots, bases: options.bases, models: options.models },
+      {
+        server: options.server,
+        token: options.token,
+        slots: options.slots,
+        bases: options.bases,
+        models: options.models,
+      },
       null,
       2
     ),
