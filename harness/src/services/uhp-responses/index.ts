@@ -1,6 +1,6 @@
 import { AsyncQueue } from '@esfx/async-queue'
 import { CancelToken } from '@esfx/canceltoken'
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import type { Redis } from 'ioredis'
 
 import { uhpHarnesses, uhpResponses, uhpSessions, users } from '../../db/schema.ts'
@@ -14,6 +14,7 @@ import { isHostedSandbox, sandboxUrlOf } from '../uhp-harnesses/utils/uhp-harnes
 import {
   badInput,
   eventsKey,
+  hash,
   newResponseId,
   newSessionId,
   readInput,
@@ -22,6 +23,8 @@ import {
   sessionBusy,
   toUHPEventType,
 } from './utils/uhp-responses.utils.ts'
+
+const UNIQUE_VIOLATION = '23505'
 
 const log = logger('uhp-responses')
 
@@ -136,7 +139,7 @@ export const createUhpResponseService = ({
       })
       .from(uhpResponses)
       .innerJoin(uhpSessions, eq(uhpSessions.id, uhpResponses.sessionId))
-      .where(eq(uhpResponses.id, previousId))
+      .where(and(eq(uhpResponses.id, previousId), isNull(uhpResponses.deletedAt)))
     if (!session) throw responseNotFound(previousId, 'previous_response_id')
     if (metadata?.harness_id && metadata.harness_id !== session.harnessId)
       throw new UhpError(
@@ -149,7 +152,10 @@ export const createUhpResponseService = ({
   }
 
   const getOrThrow = async (id: string) => {
-    const [row] = await db.select().from(uhpResponses).where(eq(uhpResponses.id, id))
+    const [row] = await db
+      .select()
+      .from(uhpResponses)
+      .where(and(eq(uhpResponses.id, id), isNull(uhpResponses.deletedAt)))
     if (!row) throw responseNotFound(id)
     return row
   }
@@ -232,7 +238,17 @@ export const createUhpResponseService = ({
     },
 
     // CRUD
-    create: async (userId: string, body: TaskBody) => {
+    create: async (userId: string, body: TaskBody, idempotencyKey?: string) => {
+      const keyHash = hash(idempotencyKey)
+      const [first] = keyHash
+        ? await db
+            .select({ id: uhpResponses.id, deletedAt: uhpResponses.deletedAt })
+            .from(uhpResponses)
+            .where(and(eq(uhpResponses.userId, userId), eq(uhpResponses.idempotencyKey, keyHash)))
+        : []
+      if (first?.deletedAt) throw responseNotFound(first.id)
+      if (first) return first.id
+
       const { items, prompt, instructions } = readInput(body.input)
       const { harness, session } = await sessionOf(body)
 
@@ -290,7 +306,7 @@ export const createUhpResponseService = ({
             .values({ id: sessionId, userId, harnessId: harness.id, runnerId: runner.id })
             .onConflictDoUpdate({ target: uhpSessions.id, set: { updatedAt: sql`now()` } })
 
-          const [inserted] = await tx
+          const [saved] = await tx
             .insert(uhpResponses)
             .values({
               id,
@@ -311,15 +327,23 @@ export const createUhpResponseService = ({
               runnerId: runner.id,
               maxStep,
               timeoutSeconds,
+              idempotencyKey: keyHash,
             })
-            .onConflictDoNothing()
+            .onConflictDoUpdate({
+              target: [uhpResponses.userId, uhpResponses.idempotencyKey],
+              set: { idempotencyKey: keyHash },
+            })
             .returning()
-          if (!inserted) throw sessionBusy()
-          return inserted
+          return saved!
         })
       } catch (err) {
         await runners.releaseSlot(runner.id)
-        throw err
+        throw (err as { cause?: { code?: string } }).cause?.code === UNIQUE_VIOLATION ? sessionBusy() : err
+      }
+      if (row.id !== id) {
+        // a raced request with the same idempotency key. Conflicted call is discarded.
+        await runners.releaseSlot(runner.id)
+        return row.id
       }
 
       // add new events
@@ -400,10 +424,11 @@ export const createUhpResponseService = ({
           .innerJoin(uhpSessions, eq(uhpSessions.id, uhpResponses.sessionId))
           .innerJoin(uhpHarnesses, eq(uhpHarnesses.id, uhpSessions.harnessId))
           .innerJoin(users, eq(users.id, uhpResponses.userId))
+          .where(isNull(uhpResponses.deletedAt))
           .orderBy(desc(uhpResponses.createdAt), desc(uhpResponses.id))
           .limit(limit)
           .offset(offset),
-        db.$count(uhpResponses),
+        db.$count(uhpResponses, isNull(uhpResponses.deletedAt)),
       ])
       return { items, total }
     },
@@ -417,7 +442,9 @@ export const createUhpResponseService = ({
       const [running] = await db
         .select({ id: uhpResponses.id })
         .from(uhpResponses)
-        .where(and(eq(uhpResponses.sessionId, id), eq(uhpResponses.status, 'in_progress')))
+        .where(
+          and(eq(uhpResponses.sessionId, id), eq(uhpResponses.status, 'in_progress'), isNull(uhpResponses.deletedAt))
+        )
       if (!running) return { id, status: 'idle' }
 
       await cancel(running.id)
@@ -425,6 +452,16 @@ export const createUhpResponseService = ({
     },
 
     get: async (id: string) => responseOf(await getOrThrow(id)),
+
+    delete: async (id: string) => {
+      const [row] = await db
+        .update(uhpResponses)
+        .set({ deletedAt: sql`now()` })
+        .where(and(eq(uhpResponses.id, id), isNull(uhpResponses.deletedAt)))
+        .returning({ id: uhpResponses.id })
+      if (!row) throw responseNotFound(id)
+      log.info({ responseId: id }, 'response deleted')
+    },
 
     inputItems: async (id: string) => ({ object: 'list', data: (await getOrThrow(id)).input }),
 

@@ -27,4 +27,8 @@ export const ResponseQuery = Type.Object({
 
 export const ResponseHeaders = Type.Object({ 'last-event-id': Type.Optional(Type.Integer({ minimum: 0 })) })
 
+export const IdempotencyHeaders = Type.Object({
+  'idempotency-key': Type.Optional(Type.String({ minLength: 1, maxLength: 255 })),
+})
+
 export const SessionParams = Type.Object({ id: Type.String() })

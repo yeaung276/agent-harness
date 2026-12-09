@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { decodeJwt } from 'jose'
 
 import { loadConfig } from '../../../../src/config.ts'
@@ -107,6 +107,13 @@ const post = (body: Record<string, unknown>) =>
   fetch(`${origin}/api/v1/responses`, { method: 'POST', headers, body: JSON.stringify(body) }) as Promise<Answer>
 
 const get = (path: string) => fetch(`${origin}/api/v1${path}`, { headers }) as Promise<Answer>
+
+const postKeyed = (key: string, body: Record<string, unknown>, auth = headers) =>
+  fetch(`${origin}/api/v1/responses`, {
+    method: 'POST',
+    headers: { ...auth, 'idempotency-key': key },
+    body: JSON.stringify(body),
+  }) as Promise<Answer>
 
 // what a runner sends for a turn that answers text
 const answer = (turnId: string, text: string, nativeRef = 'native-1') => [
@@ -1210,6 +1217,170 @@ describe('GET /api/v1/responses/{id}', () => {
   })
 })
 
+describe('POST /api/v1/responses with an Idempotency-Key', () => {
+  const body = { metadata: { harness_id: harnessId }, input: 'Say hello' }
+
+  test('a repeat of a key answers the first response and starts nothing: while it runs, streamed from 0, and after it ended', async () => {
+    const key = crypto.randomUUID()
+    const first = postKeyed(key, body)
+    const start = await mac.next()
+
+    const background = await (await postKeyed(key, { ...body, background: true })).json()
+    const waiting = postKeyed(key, body)
+    const streaming = postKeyed(key, { ...body, stream: true })
+    mac.send(...answer(start.turn_id, 'Hello'))
+    const done = await (await first).json()
+
+    expect(background).toMatchObject({ id: start.turn_id, status: 'in_progress' })
+    expect(await (await waiting).json()).toEqual(done)
+    const streamed = eventsOf(await (await streaming).text())
+    expect(streamed[0]).toMatchObject({ type: 'response.created', sequence_number: 0 })
+    expect(streamed.at(-1)).toMatchObject({ type: 'response.completed', response: done })
+    expect(await (await postKeyed(key, body)).json()).toEqual(done)
+    expect(await macRunning()).toBe('0')
+  })
+
+  test('two requests with one key at once start one task', async () => {
+    const key = crypto.randomUUID()
+    const both = [postKeyed(key, body), postKeyed(key, body)]
+    const start = await mac.next()
+    mac.send(...answer(start.turn_id, 'Hello'))
+
+    for (const res of both) expect((await (await res).json()).id).toBe(start.turn_id)
+    expect(await macRunning()).toBe('0')
+  })
+
+  test('a request refused before its response was created keeps no key', async () => {
+    const group = `macs-${crypto.randomUUID().slice(0, 8)}`
+    const refusedBody = { metadata: { harness_id: await newHarness(group, { defaultModel: null }) }, input: 'Hi' }
+    const key = crypto.randomUUID()
+
+    expect((await postKeyed(key, refusedBody)).status).toBe(503)
+    const runner = await connectRunner(group)
+    const pending = postKeyed(key, refusedBody)
+    const start = await runner.next()
+    runner.send(...answer(start.turn_id, 'Hello'))
+
+    expect(await (await pending).json()).toMatchObject({ id: start.turn_id, status: 'completed' })
+    runner.socket.close()
+  })
+
+  test("another user's key is their own: the same key starts a new task", async () => {
+    const [other] = await app.db
+      .insert(users)
+      .values({ email: `${crypto.randomUUID()}@example.com`, passwordHash: 'x' })
+      .returning({ id: users.id })
+    const otherHeaders = {
+      ...headers,
+      authorization: `Bearer ${await app.services.tokens.create(other!.id, { name: 'ci', expiresInDays: null })}`,
+    }
+    const key = crypto.randomUUID()
+    const first = postKeyed(key, body)
+    const firstStart = await mac.next()
+    mac.send(...answer(firstStart.turn_id, 'Hello'))
+    await first
+
+    const second = postKeyed(key, body, otherHeaders)
+    const secondStart = await mac.next()
+    mac.send(...answer(secondStart.turn_id, 'Hello'))
+
+    expect(secondStart.turn_id).not.toBe(firstStart.turn_id)
+    expect((await (await second).json()).id).toBe(secondStart.turn_id)
+  })
+
+  test('a key over 255 characters answers 400 invalid_input', async () => {
+    const res = await postKeyed('k'.repeat(256), body)
+
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toMatchObject({ code: 'invalid_input', param: 'idempotency-key' })
+  })
+})
+
+describe('DELETE /api/v1/responses/{id}', () => {
+  const remove = (id: string) =>
+    fetch(`${origin}/api/v1/responses/${id}`, {
+      method: 'DELETE',
+      headers: { authorization: headers.authorization },
+    }) as Promise<Answer>
+  const postEmpty = (path: string) =>
+    fetch(`${origin}/api/v1${path}`, {
+      method: 'POST',
+      headers: { authorization: headers.authorization },
+    }) as Promise<Answer>
+
+  test('a deleted response answers 404 to reads, cancel, its key and as a previous_response_id, and leaves the list', async () => {
+    const key = crypto.randomUUID()
+    const body = { metadata: { harness_id: harnessId }, input: 'Say hello' }
+    const pending = postKeyed(key, body)
+    const start = await mac.next()
+    mac.send(...answer(start.turn_id, 'Hello'))
+    const done = await (await pending).json()
+
+    const deleted = await remove(done.id)
+
+    expect(deleted.status).toBe(200)
+    expect(await deleted.json()).toEqual({ id: done.id, object: 'response', deleted: true })
+    const answers = [
+      await get(`/responses/${done.id}`),
+      await get(`/responses/${done.id}/input_items`),
+      await get(`/responses/${done.id}?stream=true`),
+      await postEmpty(`/responses/${done.id}/cancel`),
+      await postKeyed(key, body),
+      await post({ input: 'Again', previous_response_id: done.id }),
+      await remove(done.id),
+    ]
+    for (const res of answers) {
+      expect(res.status).toBe(404)
+      expect((await res.json()).error.code).toBe('response_not_found')
+    }
+    const { items } = await app.uhp.responses.list({ limit: 1_000, offset: 0 })
+    expect(items.map(item => item.id)).not.toContain(done.id)
+  })
+
+  test('a response deleted before its turn.accepted is cancelled: its runner gets turn.cancel, and the slot is given back', async () => {
+    const pending = post({ metadata: { harness_id: harnessId }, input: 'Say hello' })
+    const start = await mac.next()
+
+    expect((await remove(start.turn_id)).status).toBe(200)
+    mac.send(answer(start.turn_id, 'Hello')[0]!)
+
+    expect(await mac.next()).toEqual({ type: 'turn.cancel', turn_id: start.turn_id })
+    mac.send({ type: 'turn.ended', turn_id: start.turn_id, seq: 1, outcome: 'stopped', reason: 'cancelled' })
+    expect(await (await pending).json()).toMatchObject({ status: 'cancelled' })
+    expect(await macRunning()).toBe('0')
+  })
+
+  test('a running response deleted after its turn.accepted goes on to its end and gives its slot back; a session cancel answers idle', async () => {
+    const pending = post({ metadata: { harness_id: harnessId }, input: 'Say hello' })
+    const start = await mac.next()
+    const frames = answer(start.turn_id, 'Hello')
+    mac.send(frames[0]!)
+    while (!(await app.redis.exists(`uhp:frame-seq:${start.turn_id}`))) await Bun.sleep(10)
+
+    expect((await remove(start.turn_id)).status).toBe(200)
+    expect(await (await postEmpty(`/sessions/${start.session_id}/cancel`)).json()).toEqual({
+      id: start.session_id,
+      status: 'idle',
+    })
+    mac.send(...frames.slice(1))
+
+    expect(await (await pending).json()).toMatchObject({ status: 'completed' })
+    const [row] = await app.db
+      .select({ status: uhpResponses.status, output: uhpResponses.output })
+      .from(uhpResponses)
+      .where(eq(uhpResponses.id, start.turn_id))
+    expect(row).toMatchObject({ status: 'completed', output: [{ content: [{ text: 'Hello' }] }] })
+    expect(await macRunning()).toBe('0')
+  })
+
+  test('an unknown response answers 404 response_not_found', async () => {
+    const res = await remove('resp_unknown')
+
+    expect(res.status).toBe(404)
+    expect((await res.json()).error.code).toBe('response_not_found')
+  })
+})
+
 describe('app.uhp.responses.list', () => {
   test('lists responses newest first with their harness and creator, a page at a time, with the total', async () => {
     const first = await (await runTask({ input: 'One' })).res.json()
@@ -1227,6 +1398,6 @@ describe('app.uhp.responses.list', () => {
       createdBy: user!.email,
     })
     expect((await app.uhp.responses.list({ limit: 1, offset: 1 })).items.map(item => item.id)).toEqual([first.id])
-    expect(total).toBe(await app.db.$count(uhpResponses))
+    expect(total).toBe(await app.db.$count(uhpResponses, isNull(uhpResponses.deletedAt)))
   })
 })

@@ -2,11 +2,18 @@ import type { OutgoingHttpHeaders } from 'node:http'
 
 import type { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox'
 
-import { ResponseBody, ResponseHeaders, ResponseParams, ResponseQuery, SessionParams } from './schemas/uhp-responses.ts'
+import {
+  IdempotencyHeaders,
+  ResponseBody,
+  ResponseHeaders,
+  ResponseParams,
+  ResponseQuery,
+  SessionParams,
+} from './schemas/uhp-responses.ts'
 
 export const uhpResponses: FastifyPluginAsyncTypebox = async app => {
-  app.post('/responses', { schema: { body: ResponseBody } }, async (request, reply) => {
-    const id = await app.uhp.responses.create(request.userId, request.body)
+  app.post('/responses', { schema: { body: ResponseBody, headers: IdempotencyHeaders } }, async (request, reply) => {
+    const id = await app.uhp.responses.create(request.userId, request.body, request.headers['idempotency-key'])
     const { stream, background } = request.body
     if (!stream && background) return app.uhp.responses.get(id)
     const events = app.uhp.responses.follow(id)
@@ -24,7 +31,8 @@ export const uhpResponses: FastifyPluginAsyncTypebox = async app => {
     let last = null
     for await (const event of events) {
       if (reply.raw.destroyed) break
-      if (stream) reply.raw.write(event ? `id: ${event.sequence_number}\ndata: ${JSON.stringify(event)}\n\n` : ': keep-alive\n\n')
+      if (stream)
+        reply.raw.write(event ? `id: ${event.sequence_number}\ndata: ${JSON.stringify(event)}\n\n` : ': keep-alive\n\n')
       last = event ?? last
     }
 
@@ -56,6 +64,12 @@ export const uhpResponses: FastifyPluginAsyncTypebox = async app => {
       reply.raw.end()
     }
   )
+
+  app.delete('/responses/:id', { schema: { params: ResponseParams } }, async request => {
+    await app.uhp.responses.delete(request.params.id)
+
+    return { id: request.params.id, object: 'response', deleted: true }
+  })
 
   app.get('/responses/:id/input_items', { schema: { params: ResponseParams } }, async request =>
     app.uhp.responses.inputItems(request.params.id)

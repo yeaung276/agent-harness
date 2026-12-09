@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 
 import type { uhpResponses } from '../../../db/schema.ts'
 import { UhpError } from '../../http-error.ts'
@@ -11,6 +11,8 @@ const TEXT_PARTS = new Set(['input_text', 'output_text'])
 
 export const newResponseId = () => RESPONSE_PREFIX + randomBytes(16).toString('hex')
 export const newSessionId = () => SESSION_PREFIX + randomBytes(16).toString('hex')
+
+export const hash = (value?: string) => (value ? createHash('sha256').update(value).digest('hex') : null)
 
 // a task's UHP events: a stream that keeps them, and a pub/sub channel of the same name that passes them on live
 export const eventsKey = (responseId: string) => `uhp:events:${responseId}`

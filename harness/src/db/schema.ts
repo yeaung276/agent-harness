@@ -1,5 +1,16 @@
 import { sql } from 'drizzle-orm'
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core'
 
 import type { SessionState } from '../services/chromium/session.ts'
 
@@ -214,11 +225,14 @@ export const uhpResponses = pgTable(
     maxStep: integer('max_step'),
     timeoutSeconds: integer('timeout_seconds'),
     lastSequence: integer('last_sequence'),
+    idempotencyKey: text('idempotency_key'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     completedAt: timestamp('completed_at', { withTimezone: true }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
   },
   table => [
     index('uhp_responses_session_created_idx').on(table.sessionId, table.createdAt),
+    uniqueIndex('uhp_responses_user_idempotency_key_idx').on(table.userId, table.idempotencyKey),
     // one in_progress response a session
     uniqueIndex('uhp_responses_running_session_idx')
       .on(table.sessionId)

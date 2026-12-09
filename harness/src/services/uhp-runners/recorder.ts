@@ -66,7 +66,8 @@ export const createUhpTurnRecorder = ({
     if (runnerId !== turn.runnerId) return
 
     if (frame.type === 'turn.accepted') {
-      if ((await responses.get(turn.id)).status !== 'in_progress') {
+      const response = await responses.get(turn.id).catch(() => null)
+      if (response?.status !== 'in_progress') {
         frame.reply({ type: 'turn.cancel', turn_id: turn.id })
         return
       }
@@ -96,11 +97,11 @@ export const createUhpTurnRecorder = ({
 
     // skip already handled frames
     if (frame.seq <= Number(handled)) return
-    
+
     // set the runner's native harness thread
     if (frame.event.kind === 'session') await responses.recordNativeRef(turn.id, frame.event.native_ref)
-    
-      // handle the normal frame
+
+    // handle the normal frame
     const events = turn.state.apply(frame.event)
     if (events.length) await responses.appendUHPEvents(turn.id, events)
     await redis.set(frameSeqKey(turn.id), frame.seq)
