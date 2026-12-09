@@ -1,7 +1,6 @@
 const NAV = [
   { id: "architecture", title: "Architecture", href: "index.html" },
   { id: "api", title: "API", href: "api.html" },
-  { id: "uhp-server", title: "UHP server", href: "uhp-server.html", status: "draft" },
   { id: "sdk", title: "SDK", href: "sdk.html" },
   { id: "integrations", title: "Integrations", href: "integrations.html" },
   { id: "commands", title: "Commands", href: "commands.html" },

@@ -67,10 +67,21 @@
               <tr><td><code>uhp:frames</code></td><td>Pub/sub channel: <code>{ runner_id, frame }</code></td><td>Any server pod sending <code>turn.start</code> or <code>turn.cancel</code> to a runner; every pod's runner registry subscribes, and the pod holding that runner's socket sends the frame on it</td><td>Not stored.</td></tr>
               <tr><td><code>uhp:events:&lt;respId&gt;</code></td><td>Stream: one entry per UHP event, field <code>e</code>, the event's JSON. Each event is also published on the pub/sub channel of the same name, which each pod follows through one subscriber connection for every request it serves.</td><td>The pod that accepted the task (<code>response.created</code>, <code>response.in_progress</code>), the pod holding the runner's socket (the turn's events) and the pod ending the turn (the terminal event), each numbering its events on from the stream's length</td><td><code>UHP_EVENTS_TTL_SECONDS</code> (1 h) after the terminal event; the channel is not stored.</td></tr>
               <tr><td><code>uhp:frame-seq:&lt;respId&gt;</code></td><td>String: the <code>seq</code> of the last runner frame stored for the response; it exists while the turn runs</td><td>The turn recorder of the pod holding the runner's socket: 0 at <code>turn.accepted</code> when the response is still <code>in_progress</code> and the key is missing (<code>SET NX</code>), then after it stores each <code>turn.event</code>. A pod the runner reconnects to reads it to drop the frames already stored; a <code>turn.event</code> with no key is acked, dropped and answered with <code>turn.cancel</code>. The turn recorder's sweep fails an <code>in_progress</code> response with no key 10 s after it was created</td><td>None: deleted when the response ends, at <code>turn.ended</code> or when the sweep fails it.</td></tr>
+            </tbody>
+          </table>
+          <p>See <a href="index.html#uhp-task-flow">A task, end to end</a> and <a href="index.html#uhp-runner-protocol">Runner protocol</a>.</p>
+        </section>
+
+        <section class="doc-section" id="mcp">
+          <h2>MCP</h2>
+          <table>
+            <thead>
+              <tr><th>Key</th><th>Value</th><th>Written by</th><th>Lifetime</th></tr>
+            </thead>
+            <tbody>
               <tr><td><code>mcp:session:&lt;sessionId&gt;</code></td><td>Hash: the MCP session's state, one field per key, its value as JSON; <code>browserId</code>, the browser session its browser tools use</td><td>The sandbox MCP server, on whichever pod serves the request: <code>initialize</code> answers the new session id in <code>Mcp-Session-Id</code>, and a tool merges keys into the hash with <code>HSET</code>; the session's first browser tool call sets <code>browserId</code></td><td>2 h after the last write.</td></tr>
             </tbody>
           </table>
-          <p>See <a href="uhp-server.html#task-flow">A task, end to end</a> and <a href="uhp-server.html#runner-protocol">Runner protocol</a>.</p>
         </section>
       </div>
     </main>

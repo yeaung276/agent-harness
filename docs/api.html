@@ -894,7 +894,7 @@
 <details class="route">
   <summary><span class="method post">POST</span><code class="route-path">/mcp/sandboxes/:id</code><span class="route-summary">The workspace's files, sandbox and browser as an MCP server</span></summary>
   <div class="route-body">
-<p>A Streamable HTTP MCP server with sessions: each request is one JSON-RPC message, answered as JSON. <code>initialize</code> answers a new session id in <code>Mcp-Session-Id</code>; every other request carries it, or answers <code>400</code>, and any server pod serves it, as the session's state is in Redis. Its tools are <code>list_files</code>, <code>read_file</code>, <code>write_file</code>, <code>edit_file</code>, <code>delete_file</code>, <code>exec</code>, <code>launch_app</code>, <code>app_logs</code>, <code>stop_app</code>, <code>browser_navigate</code>, <code>browser_read</code>, <code>browser_click</code>, <code>browser_type</code>, <code>browser_run</code> and <code>browser_screenshot</code>, run on this workspace as the file, sandbox and browser routes run them; the session's first browser tool call opens a browser session on the workspace, and the session's later calls use it; <a href="uhp-server.html#sandbox-tools">Sandbox tools</a> lists each one's input and result. A tool that fails, on a workspace that doesn't exist too, answers <code>isError: true</code> with the reason.</p>
+<p>A Streamable HTTP MCP server with sessions: each request is one JSON-RPC message, answered as JSON. <code>initialize</code> answers a new session id in <code>Mcp-Session-Id</code>; every other request carries it, or answers <code>400</code>, and any server pod serves it, as the session's state is in Redis. Its tools are <code>list_files</code>, <code>read_file</code>, <code>write_file</code>, <code>edit_file</code>, <code>delete_file</code>, <code>exec</code>, <code>launch_app</code>, <code>app_logs</code>, <code>stop_app</code>, <code>browser_navigate</code>, <code>browser_read</code>, <code>browser_click</code>, <code>browser_type</code>, <code>browser_run</code> and <code>browser_screenshot</code>, run on this workspace as the file, sandbox and browser routes run them; the session's first browser tool call opens a browser session on the workspace, and the session's later calls use it. A tool that fails, on a workspace that doesn't exist too, answers <code>isError: true</code> with the reason.</p>
 <p>The bearer is an API token, or a temporary token issued for this workspace, which a UHP turn gives its agent for the harness's hosted sandbox. An MCP client reaches it with a config like:</p>
 <pre class="schema"><code>{ &quot;mcpServers&quot;: { &quot;sandbox&quot;: { &quot;type&quot;: &quot;http&quot;,
   &quot;url&quot;: &quot;https://harness.example.com/mcp/sandboxes/7b1e4c2a-5d6f-4a8b-9c0d-1e2f3a4b5c6d&quot;,
@@ -1560,7 +1560,35 @@
 <details class="route">
   <summary><span class="method get">GET</span><code class="route-path">/api/v1/uhp</code><span class="route-summary">Discovery</span></summary>
   <div class="route-body">
-<p>The document in <a href="uhp-server.html#discovery">Version and capabilities</a>.</p>
+<h4>Response 200</h4>
+<pre class="schema"><code>{
+  "object": "uhp.discovery",
+  "protocol": "uhp",
+  "versions": ["2026-10-19"],
+  "default_version": "2026-10-19",
+  "conformance_class": "core",
+  "capabilities": {
+    "streaming": true,
+    "sessions": true,
+    "cancellation": true,
+    "files_input": false,
+    "files_output": false,
+    "session_listing": false,
+    "harness_management": true,
+    "harness_retirement": false,
+    "input_history": false,
+    "input_requests": false,
+    "resume": false,
+    "session_sharing": false,
+    "session_branching": false,
+    "idempotency": true,
+    "harness_idempotency": false,
+    "plugins": false,
+    "environments": false,
+    "memories": false
+  },
+  "implementation": { "name": "Code-Harness", "version": "&lt;harness package version&gt;" }
+}</code></pre>
   </div>
 </details>
 
@@ -1596,7 +1624,7 @@
   <tbody>
     <tr><td><code>runnerGroup</code></td><td>Required, 1 to 64 characters: the group of runners a turn of the harness may run on, as given on the Runners page.</td></tr>
     <tr><td><code>defaultModel</code></td><td>The model a task without <code>model</code> runs. Absent or <code>null</code>: the CLI's own default, and the harness object leaves the field out.</td></tr>
-    <tr><td><code>mcpServers[]</code> named <code>sandbox</code></td><td>The harness's sandbox: the code-harness workspace every session of the harness works in. Without a <code>url</code>, or with a <code>url</code> that starts with this server's <code>&lt;PUBLIC_URL&gt;/mcp/sandboxes/</code>, it is the hosted sandbox: saving a harness that adds it creates a workspace and sets the <code>url</code> to <code>&lt;PUBLIC_URL&gt;/mcp/sandboxes/&lt;workspace id&gt;</code>, saving one that keeps it keeps that <code>url</code>, and saving one that drops it deletes the workspace. Each turn gives the agent that <code>url</code> with a temporary token for the turn. Its tools are the <a href="uhp-server.html#sandbox-tools">sandbox tools</a>, the browser tools among them. With any other <code>url</code>, it is a remote MCP server like the others. A harness without the hosted sandbox has no sandbox or browser tools.</td></tr>
+    <tr><td><code>mcpServers[]</code> named <code>sandbox</code></td><td>The harness's sandbox: the code-harness workspace every session of the harness works in. Without a <code>url</code>, or with a <code>url</code> that starts with this server's <code>&lt;PUBLIC_URL&gt;/mcp/sandboxes/</code>, it is the hosted sandbox: saving a harness that adds it creates a workspace and sets the <code>url</code> to <code>&lt;PUBLIC_URL&gt;/mcp/sandboxes/&lt;workspace id&gt;</code>, saving one that keeps it keeps that <code>url</code>, and saving one that drops it deletes the workspace. Each turn gives the agent that <code>url</code> with a temporary token for the turn. Its tools are those of <code>POST /mcp/sandboxes/:id</code>, the browser tools among them. With any other <code>url</code>, it is a remote MCP server like the others. A harness without the hosted sandbox has no sandbox or browser tools.</td></tr>
     <tr><td><code>mcpServers[]</code>, any other name</td><td>Remote MCP servers the agent may use. <code>name</code> and <code>url</code> are required. The agent sees the name with each run of characters other than letters, digits and <code>_</code> turned into <code>_</code>; two names it would see alike are refused. <code>transport</code> is <code>http</code> (default) or <code>sse</code>; <code>codex</code> runs <code>http</code> only. <code>enabled</code> absent means <code>true</code>; a disabled server is never contacted. <code>headers</code> are sent on every request, and <code>auth</code> as <code>Authorization: Bearer</code>. The CLI connects to the server from the runner's machine; one it can't reach is left out and the turn goes on.</td></tr>
     <tr><td><code>disabledTools</code></td><td>Tools of Claude Code or Codex itself that the agent may not use, such as <code>Bash</code> or <code>WebSearch</code>, stored as sent; they are turned off when the CLI starts. The tools of <code>mcpServers</code>, the sandbox's included, stay available.</td></tr>
     <tr><td><code>skills[]</code></td><td>Each skill is a folder. <code>name</code> is required; the folder is named after it with each run of characters other than letters, digits, <code>_</code> and <code>-</code> turned into <code>-</code>, and two skills that would share a folder are refused. <code>files</code> must hold a <code>SKILL.md</code> at the folder's root; each file has a <code>path</code> relative to the folder and either text <code>content</code> or binary <code>content_b64</code>, kept byte for byte. <code>enabled: false</code> keeps a skill stored but off.</td></tr>

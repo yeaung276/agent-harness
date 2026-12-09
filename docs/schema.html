@@ -65,6 +65,7 @@
               <tr><td><code>id</code></td><td><code>uuid</code></td><td>Primary key, <code>gen_random_uuid()</code>.</td></tr>
               <tr><td><code>name</code></td><td><code>text</code></td><td>Unique. 1–63 lowercase letters, digits and <code>-</code>, not starting or ending with <code>-</code>.</td></tr>
               <tr><td><code>status</code></td><td><code>text</code></td><td>Whether its web server is <code>starting</code>, <code>running</code> or <code>stopped</code>. Starts as <code>stopped</code>.</td></tr>
+              <tr><td><code>default_env</code></td><td><code>jsonb</code></td><td>The workspace's environment variables, each value encrypted with <code>DATA_ENCRYPTION_KEY</code>. <code>{}</code> by default. Its launches and execs run with them.</td></tr>
               <tr><td><code>launch_options</code></td><td><code>jsonb</code></td><td>The last launch that answered on its port: <code>command</code>, <code>port</code> and the <code>env</code> it ran with, <code>PORT</code> and the workspace's env merged in, its values encrypted. A request to a stopped web server starts it again from this, exactly as launched. Null until the first launch that answers; stop keeps it.</td></tr>
               <tr><td><code>network</code></td><td><code>jsonb</code></td><td>The workspace's <code>allow</code> and <code>deny</code> lists of names, <code>{}</code> by default. Every launch, wake and exec in it starts its sandbox with them. See <a href="index.html#sandbox-networks">Sandbox networks</a>.</td></tr>
               <tr><td><code>user_id</code></td><td><code>uuid</code></td><td>References <code>users.id</code>: who created it, shown as Created by. A user who created a workspace can't be deleted.</td></tr>
@@ -90,20 +91,19 @@
               <tr><td><code>workspace_id</code></td><td><code>uuid</code></td><td>References <code>workspaces.id</code>. Deleted with the workspace.</td></tr>
               <tr><td><code>kind</code></td><td><code>text</code></td><td><code>launch</code> or <code>exec</code>. A relaunch woken by a request is another <code>launch</code>.</td></tr>
               <tr><td><code>command</code></td><td><code>text</code></td><td>The command as given.</td></tr>
-              <tr><td><code>status</code></td><td><code>text</code></td><td><code>running</code> until it settles. An exec: <code>succeeded</code> on exit code 0, <code>failed</code> on any other or on timeout. A launch: <code>succeeded</code> once it answers on its port, <code>failed</code> if it exits, times out or finds no free pool port first.</td></tr>
-              <tr><td><code>exit_code</code></td><td><code>integer</code></td><td>Null while running, for a timed-out exec, and for a launch that succeeded.</td></tr>
-              <tr><td><code>output</code></td><td><code>text</code></td><td>stdout and stderr together, the last 16 KB: an exec's whole run, a launch's log up to the moment it settled. Empty while running.</td></tr>
-              <tr><td><code>created_at</code></td><td><code>timestamptz</code></td><td><code>now()</code>. Indexed with <code>workspace_id</code> for the newest-first list.</td></tr>
-              <tr><td><code>finished_at</code></td><td><code>timestamptz</code></td><td>When it settled. Null while running.</td></tr>
+              <tr><td><code>status</code></td><td><code>text</code></td><td>An exec: <code>succeeded</code> on exit code 0, <code>failed</code> on any other or on timeout. A launch: <code>succeeded</code> once it answers on its port, <code>failed</code> if it exits, times out or finds no free pool port first.</td></tr>
+              <tr><td><code>exit_code</code></td><td><code>integer</code></td><td>Null for a timed-out exec, and for a launch that didn't exit.</td></tr>
+              <tr><td><code>output</code></td><td><code>text</code></td><td>stdout and stderr together, the last 16 KB: an exec's whole run, a launch's log up to the moment it settled.</td></tr>
+              <tr><td><code>created_at</code></td><td><code>timestamptz</code></td><td><code>now()</code>: when it settled. Indexed with <code>workspace_id</code> for the newest-first list.</td></tr>
             </tbody>
           </table>
-          <p>The worker running the sandbox writes each row; the web app reads them for a workspace's Sandbox activity tab, 20 to a page. Like <code>status</code> on <code>workspaces</code>, <code>kind</code> and <code>status</code> are limited only by the app.</p>
+          <p>The worker running the sandbox writes each row once the launch or exec settles; the web app reads them for a workspace's Sandbox activity tab, 20 to a page. Like <code>status</code> on <code>workspaces</code>, <code>kind</code> and <code>status</code> are limited only by the app.</p>
         </section>
 
         <section class="doc-section" id="browser-sessions">
           <h2>Browsers</h2>
 
-          <h3>browser_sessions</h3>
+          <h3>browsers</h3>
           <table>
             <thead>
               <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
@@ -121,6 +121,23 @@
             </tbody>
           </table>
           <p>The worker running the browser writes each row. Rows are never deleted; closing sets <code>status</code>. Like <code>status</code> on <code>workspaces</code>, <code>status</code> is limited only by the app.</p>
+
+          <h3>browser_activities</h3>
+          <table>
+            <thead>
+              <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>id</code></td><td><code>uuid</code></td><td>Primary key, <code>gen_random_uuid()</code>.</td></tr>
+              <tr><td><code>browser_id</code></td><td><code>uuid</code></td><td>References <code>browsers.id</code>. Deleted with the browser.</td></tr>
+              <tr><td><code>kind</code></td><td><code>text</code></td><td><code>navigate</code>, <code>read</code>, <code>click</code>, <code>type</code>, <code>screenshot</code> or <code>run</code>.</td></tr>
+              <tr><td><code>command</code></td><td><code>text</code></td><td>What the call was given: the URL, <code>ref &lt;n&gt;</code>, <code>ref &lt;n&gt;: &lt;text&gt;</code>, <code>full page</code> or <code>viewport</code>, or the code; <code>''</code> for a read.</td></tr>
+              <tr><td><code>status</code></td><td><code>text</code></td><td><code>succeeded</code> or <code>failed</code>.</td></tr>
+              <tr><td><code>output</code></td><td><code>text</code></td><td>The error, or one line on the result: the page's title and URL, <code>saved</code> for a screenshot, or the first 200 characters of a run's result as JSON.</td></tr>
+              <tr><td><code>created_at</code></td><td><code>timestamptz</code></td><td><code>now()</code>. Indexed with <code>browser_id</code> for the newest-first list.</td></tr>
+            </tbody>
+          </table>
+          <p>The worker running the browser writes one row per call once it ends; the web app reads them for a browser's activity tab, 20 to a page. Like <code>status</code> on <code>workspaces</code>, <code>kind</code> and <code>status</code> are limited only by the app.</p>
         </section>
 
         <section class="doc-section" id="workers">
@@ -227,12 +244,13 @@
               <tr><td><code>timeout_seconds</code></td><td><code>integer</code></td><td>The turn's time budget.</td></tr>
               <tr><td><code>runner_id</code></td><td><code>uuid</code></td><td>References <code>runners.id</code>: the runner the turn ran on. Null once that runner is deleted.</td></tr>
               <tr><td><code>last_sequence</code></td><td><code>integer</code></td><td>The terminal event's <code>sequence_number</code>. Null while the turn runs.</td></tr>
+              <tr><td><code>idempotency_key</code></td><td><code>text</code></td><td>SHA-256 of the request's <code>Idempotency-Key</code>, hex. Null when it had none.</td></tr>
               <tr><td><code>deleted_at</code></td><td><code>timestamptz</code></td><td>Set by <code>DELETE /api/v1/responses/{id}</code>; the response then answers <code>404</code>.</td></tr>
               <tr><td><code>created_at</code></td><td><code>timestamptz</code></td><td><code>now()</code>.</td></tr>
               <tr><td><code>completed_at</code></td><td><code>timestamptz</code></td><td>Null until the terminal status.</td></tr>
             </tbody>
           </table>
-          <p>Indexed on (<code>session_id</code>, <code>created_at</code>), and unique on <code>session_id</code> where <code>status</code> is <code>in_progress</code>: a session runs one task at a time. A row is written when the task is accepted and again at its terminal status, with its whole <code>output</code>; in between, the output is in <a href="cache-keys.html#uhp"><code>uhp:events:&lt;respId&gt;</code></a>.</p>
+          <p>Indexed on (<code>session_id</code>, <code>created_at</code>), unique on <code>session_id</code> where <code>status</code> is <code>in_progress</code>: a session runs one task at a time, and unique on (<code>user_id</code>, <code>idempotency_key</code>): a key starts one task per user. A row is written when the task is accepted and again at its terminal status, with its whole <code>output</code>; in between, the output is in <a href="cache-keys.html#uhp"><code>uhp:events:&lt;respId&gt;</code></a>.</p>
         </section>
       </div>
     </main>
