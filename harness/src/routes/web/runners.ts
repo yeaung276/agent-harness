@@ -56,7 +56,7 @@ export const runners: FastifyPluginAsyncTypebox = async app => {
     const group = request.body.group.trim()
     const name = request.body.name.trim()
     try {
-      const token = await app.runnerRegistry.create(request.userId, group, name)
+      const { token } = await app.runnerRegistry.create(request.userId, group, name)
       return reply.viewAsync('runners', await view(1, { created: { name, token } }))
     } catch (err) {
       if (!(err instanceof HttpError)) throw err

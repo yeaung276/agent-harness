@@ -1,4 +1,4 @@
-import { and, eq, lt } from 'drizzle-orm'
+import { and, eq, isNull, lt, or } from 'drizzle-orm'
 import type { Redis } from 'ioredis'
 
 import { runners as runnersTable, uhpResponses } from '../../db/schema.ts'
@@ -108,14 +108,19 @@ export const createUhpTurnRecorder = ({
   }
 
   const failRunnerGone = async () => {
-    const rows = await db
+    const staleTurns = await db
       .select({ id: uhpResponses.id, runnerId: runnersTable.id })
       .from(uhpResponses)
-      .innerJoin(runnersTable, eq(runnersTable.id, uhpResponses.runnerId))
-      .where(and(eq(uhpResponses.status, 'in_progress'), lt(runnersTable.lastSeenAt, new Date(Date.now() - graceMs))))
-    const live = await runners.live(rows.map(row => row.runnerId))
-    for (const { id, runnerId } of rows) {
-      if (live.has(runnerId)) continue
+      .leftJoin(runnersTable, eq(runnersTable.id, uhpResponses.runnerId))
+      .where(
+        and(
+          eq(uhpResponses.status, 'in_progress'),
+          or(isNull(uhpResponses.runnerId), lt(runnersTable.lastSeenAt, new Date(Date.now() - graceMs)))
+        )
+      )
+    const live = await runners.live(staleTurns.flatMap(turn => (turn.runnerId ? [turn.runnerId] : [])))
+    for (const { id, runnerId } of staleTurns) {
+      if (runnerId && live.has(runnerId)) continue
       await responses.finishUHPResponse(id, {
         status: 'failed',
         output: createTurnState(await responses.getUHPEvents(id)).output(),

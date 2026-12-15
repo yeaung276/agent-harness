@@ -1539,6 +1539,217 @@
 </div>
         </section>
 
+        <section class="doc-section" id="runners">
+          <h2>Runners</h2>
+          <p>A runner is a machine that runs <a href="#uhp">UHP</a> turns with its own Claude Code or Codex. It connects to this server with its token and takes the turns of every harness whose <code>runnerGroup</code> is its group. The table is <a href="schema.html#uhp"><code>runners</code></a>. The Runners page of the web app does the same as these routes, and every user sees every runner.</p>
+          <p>Every route here also answers <code>401</code> as described in <a href="#authentication">Authentication</a>.</p>
+
+          <h3>The runner object</h3>
+<pre class="schema"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;group&quot;,
+    &quot;name&quot;,
+    &quot;online&quot;,
+    &quot;hostname&quot;,
+    &quot;slots&quot;,
+    &quot;bases&quot;,
+    &quot;createdBy&quot;,
+    &quot;lastSeenAt&quot;,
+    &quot;createdAt&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;format&quot;: &quot;uuid&quot;,
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;group&quot;: {
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;online&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;hostname&quot;: {
+      &quot;type&quot;: [
+        &quot;string&quot;,
+        &quot;null&quot;
+      ]
+    },
+    &quot;slots&quot;: {
+      &quot;type&quot;: [
+        &quot;integer&quot;,
+        &quot;null&quot;
+      ]
+    },
+    &quot;bases&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;required&quot;: [
+          &quot;base&quot;,
+          &quot;version&quot;,
+          &quot;ready&quot;,
+          &quot;models&quot;
+        ],
+        &quot;properties&quot;: {
+          &quot;base&quot;: {
+            &quot;type&quot;: &quot;string&quot;
+          },
+          &quot;version&quot;: {
+            &quot;type&quot;: [
+              &quot;string&quot;,
+              &quot;null&quot;
+            ]
+          },
+          &quot;ready&quot;: {
+            &quot;type&quot;: &quot;boolean&quot;
+          },
+          &quot;reason&quot;: {
+            &quot;type&quot;: &quot;string&quot;
+          },
+          &quot;models&quot;: {
+            &quot;type&quot;: &quot;array&quot;,
+            &quot;items&quot;: {
+              &quot;type&quot;: &quot;object&quot;,
+              &quot;required&quot;: [
+                &quot;id&quot;,
+                &quot;default&quot;
+              ],
+              &quot;properties&quot;: {
+                &quot;id&quot;: {
+                  &quot;type&quot;: &quot;string&quot;
+                },
+                &quot;default&quot;: {
+                  &quot;type&quot;: &quot;boolean&quot;
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    &quot;createdBy&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;required&quot;: [
+        &quot;id&quot;,
+        &quot;email&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;id&quot;: {
+          &quot;format&quot;: &quot;uuid&quot;,
+          &quot;type&quot;: &quot;string&quot;
+        },
+        &quot;email&quot;: {
+          &quot;type&quot;: &quot;string&quot;
+        }
+      }
+    },
+    &quot;lastSeenAt&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;format&quot;: &quot;date-time&quot;,
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;createdAt&quot;: {
+      &quot;format&quot;: &quot;date-time&quot;,
+      &quot;type&quot;: &quot;string&quot;
+    }
+  }
+}</code></pre>
+          <p><code>online</code> is <code>true</code> while the runner is connected. <code>hostname</code>, <code>slots</code> and <code>bases</code> are as the runner sent them when it last connected: <code>null</code>, <code>null</code> and <code>[]</code> until it first does. <code>slots</code> is how many turns it runs at once. <code>lastSeenAt</code> is when the server last heard from it, <code>null</code> until it first connects.</p>
+
+          <h3>Endpoints</h3>
+<div class="routes">
+<details class="route">
+  <summary><span class="method post">POST</span><code class="route-path">/api/v1/uhp-runners</code><span class="route-summary">Register a runner and get its token</span></summary>
+  <div class="route-body">
+<h4>Body</h4>
+<pre class="schema"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;required&quot;: [
+    &quot;group&quot;,
+    &quot;name&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;group&quot;: {
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 255,
+      &quot;pattern&quot;: &quot;\\S&quot;,
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;name&quot;: {
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 100,
+      &quot;pattern&quot;: &quot;\\S&quot;,
+      &quot;type&quot;: &quot;string&quot;
+    }
+  }
+}</code></pre>
+<p>Both are trimmed. <code>name</code> is unique within its group.</p>
+<h4>Response 201</h4>
+<p><code>id</code>, the runner's id, and <code>token</code>: <code>rnr_</code> followed by 32 random bytes, base64url. The token is in this response only; the server keeps its hash, so it can't be shown again. The runner connects with it: <code>code-harness-runner install --server &lt;PUBLIC_URL&gt; --token &lt;token&gt;</code>.</p>
+<h4>Errors · 400</h4>
+<p><code>group</code> or <code>name</code> is missing, blank or too long. Fastify's validation body: <code>statusCode</code>, <code>code</code>, <code>error</code>, <code>message</code>.</p>
+<h4>Errors · 409</h4>
+<p>A runner of the group already has this name.</p>
+  </div>
+</details>
+<details class="route">
+  <summary><span class="method get">GET</span><code class="route-path">/api/v1/uhp-runners/:id</code><span class="route-summary">One runner</span></summary>
+  <div class="route-body">
+<h4>Params</h4>
+<pre class="schema"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;required&quot;: [
+    &quot;id&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;format&quot;: &quot;uuid&quot;,
+      &quot;type&quot;: &quot;string&quot;
+    }
+  }
+}</code></pre>
+<h4>Response 200</h4>
+<p>The runner object.</p>
+<h4>Errors · 404</h4>
+<p>No runner has this id.</p>
+  </div>
+</details>
+<details class="route">
+  <summary><span class="method delete">DELETE</span><code class="route-path">/api/v1/uhp-runners/:id</code><span class="route-summary">Delete a runner</span></summary>
+  <div class="route-body">
+<h4>Params</h4>
+<pre class="schema"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;required&quot;: [
+    &quot;id&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;format&quot;: &quot;uuid&quot;,
+      &quot;type&quot;: &quot;string&quot;
+    }
+  }
+}</code></pre>
+<h4>Response 204</h4>
+<p>No body. Its token stops working at once, and a connected runner is disconnected within 10 seconds. Its <code>in_progress</code> turns end <code>failed</code> with <code>ch_runner_lost</code>; its other responses stay readable. The runner stays installed on its machine until <code>code-harness-runner uninstall</code> is run there.</p>
+<h4>Errors · 404</h4>
+<p>No runner has this id.</p>
+  </div>
+</details>
+</div>
+        </section>
+
         <section class="doc-section" id="uhp">
           <h2>UHP</h2>
           <p>The UHP routes take the same token as the rest of the API, discovery included; a refused call answers <a href="#authentication"><code>401</code></a> with a UHP error body, <code>missing_credential</code> or <code>invalid_credential</code>. A UHP client's base URL is the server's <code>/api</code>. Every user sees every harness, session and response, as with workspaces.</p>
@@ -1592,7 +1803,6 @@
   </div>
 </details>
 
-
 <details class="route">
   <summary><span class="method post">POST</span><code class="route-path">/api/v1/harnesses</code><span class="route-summary">Create a harness</span></summary>
   <div class="route-body">
@@ -1622,7 +1832,7 @@
 }</code></pre>
 <table class="compact">
   <tbody>
-    <tr><td><code>runnerGroup</code></td><td>Required, 1 to 64 characters: the group of runners a turn of the harness may run on, as given on the Runners page.</td></tr>
+    <tr><td><code>runnerGroup</code></td><td>Required, 1 to 255 characters: the group of runners a turn of the harness may run on, as given on the Runners page or to <a href="#runners"><code>POST /api/v1/uhp-runners</code></a>.</td></tr>
     <tr><td><code>defaultModel</code></td><td>The model a task without <code>model</code> runs. Absent or <code>null</code>: the CLI's own default, and the harness object leaves the field out.</td></tr>
     <tr><td><code>mcpServers[]</code> named <code>sandbox</code></td><td>The harness's sandbox: the code-harness workspace every session of the harness works in. Without a <code>url</code>, or with a <code>url</code> that starts with this server's <code>&lt;PUBLIC_URL&gt;/mcp/sandboxes/</code>, it is the hosted sandbox: saving a harness that adds it creates a workspace and sets the <code>url</code> to <code>&lt;PUBLIC_URL&gt;/mcp/sandboxes/&lt;workspace id&gt;</code>, saving one that keeps it keeps that <code>url</code>, and saving one that drops it deletes the workspace. Each turn gives the agent that <code>url</code> with a temporary token for the turn. Its tools are those of <code>POST /mcp/sandboxes/:id</code>, the browser tools among them. With any other <code>url</code>, it is a remote MCP server like the others. A harness without the hosted sandbox has no sandbox or browser tools.</td></tr>
     <tr><td><code>mcpServers[]</code>, any other name</td><td>Remote MCP servers the agent may use. <code>name</code> and <code>url</code> are required. The agent sees the name with each run of characters other than letters, digits and <code>_</code> turned into <code>_</code>; two names it would see alike are refused. <code>transport</code> is <code>http</code> (default) or <code>sse</code>; <code>codex</code> runs <code>http</code> only. <code>enabled</code> absent means <code>true</code>; a disabled server is never contacted. <code>headers</code> are sent on every request, and <code>auth</code> as <code>Authorization: Bearer</code>. The CLI connects to the server from the runner's machine; one it can't reach is left out and the turn goes on.</td></tr>

@@ -51,7 +51,7 @@ afterAll(async () => {
 
 const newRunner = async (group = 'macs') => {
   const name = `runner-${crypto.randomUUID()}`
-  const token = await registry.create(userId, group, name)
+  const { token } = await registry.create(userId, group, name)
   const runner = await registry.verify(token)
   return { name, token, id: runner!.id }
 }
@@ -84,7 +84,7 @@ describe('runner tokens', () => {
   test('the same name in another group is a second runner, listed with its group', async () => {
     const { name, id } = await newRunner()
 
-    const token = await registry.create(userId, 'linux', name)
+    const { token } = await registry.create(userId, 'linux', name)
 
     const other = await registry.verify(token)
     expect(other!.id).not.toBe(id)

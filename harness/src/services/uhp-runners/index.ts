@@ -188,7 +188,28 @@ export const createUHPRunnerRegistry = ({ db, redis, pod }: { db: Db; redis: Red
       if (!row) throw new HttpError(409, 'A runner in this group already has this name')
       log.info({ runnerId: row.id, group, name, userId }, 'runner created')
 
-      return token
+      return { id: row.id, token }
+    },
+
+    get: async (id: string) => {
+      const [row] = await db
+        .select({
+          id: runners.id,
+          group: runners.group,
+          name: runners.name,
+          hostname: runners.hostname,
+          slots: runners.slots,
+          bases: runners.bases,
+          createdBy: { id: users.id, email: users.email },
+          lastSeenAt: runners.lastSeenAt,
+          createdAt: runners.createdAt,
+        })
+        .from(runners)
+        .innerJoin(users, eq(users.id, runners.userId))
+        .where(eq(runners.id, id))
+      if (!row) throw new HttpError(404, 'No runner has this id')
+
+      return { ...row, online: (await redis.exists(presenceKey(id))) === 1 }
     },
 
     list: async ({ limit, offset }: { limit: number; offset: number }) => {
@@ -223,8 +244,9 @@ export const createUHPRunnerRegistry = ({ db, redis, pod }: { db: Db; redis: Red
     },
 
     delete: async (id: string) => {
-      await db.delete(runners).where(eq(runners.id, id))
-      log.info({ runnerId: id }, 'runner deleted')
+      const [row] = await db.delete(runners).where(eq(runners.id, id)).returning({ id: runners.id })
+      if (row) log.info({ runnerId: id }, 'runner deleted')
+      return !!row
     },
   }
 }

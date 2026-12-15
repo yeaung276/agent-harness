@@ -167,7 +167,7 @@
             </thead>
             <tbody>
               <tr><td><code>id</code></td><td><code>uuid</code></td><td>Primary key, <code>gen_random_uuid()</code>.</td></tr>
-              <tr><td><code>group</code></td><td><code>text</code></td><td>Free text of 1 to 64 characters, given on the Runners page. Runners added before groups existed are in <code>default</code>.</td></tr>
+              <tr><td><code>group</code></td><td><code>text</code></td><td>Free text of 1 to 255 characters, given on the Runners page. Runners added before groups existed are in <code>default</code>.</td></tr>
               <tr><td><code>name</code></td><td><code>text</code></td><td>Unique within its <code>group</code>. Given on the Runners page; a response's <code>metadata.runner</code>.</td></tr>
               <tr><td><code>token_hash</code></td><td><code>text</code></td><td>Unique. SHA-256 of the <code>rnr_</code> token, hex. The token itself is never stored.</td></tr>
               <tr><td><code>token_start</code></td><td><code>text</code></td><td>The first 8 characters, <code>rnr_</code> and 4 more.</td></tr>

@@ -36,7 +36,7 @@ const cookie = `sid=${login.cookies.find(each => each.name === 'sid')!.value}`
 // a runner of a new group, connected and welcomed; the turn.start frames it gets arrive through nextStart()
 const group = `macs-${crypto.randomUUID().slice(0, 8)}`
 const socket = new WebSocket(`${origin.replace('http', 'ws')}/uhp/runner`, {
-  headers: { authorization: `Bearer ${await app.runnerRegistry.create(user!.id, group, 'mac-1')}` },
+  headers: { authorization: `Bearer ${(await app.runnerRegistry.create(user!.id, group, 'mac-1')).token}` },
   protocols: [SUBPROTOCOL],
 })
 const starts: ((frame: Frame) => void)[] = []

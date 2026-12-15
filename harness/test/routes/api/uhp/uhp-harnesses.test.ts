@@ -27,7 +27,7 @@ const alice = await signUp()
 // a group with one runner that last offered claude-sonnet-5-5 for claude-code
 const newGroup = async () => {
   const group = `macs-${crypto.randomUUID().slice(0, 8)}`
-  const token = await app.runnerRegistry.create(alice.id, group, 'mac-1')
+  const { token } = await app.runnerRegistry.create(alice.id, group, 'mac-1')
   const runner = await app.runnerRegistry.verify(token)
   await app.runnerRegistry.recordHello(runner!.id, {
     hostname: 'mac-1',
@@ -157,8 +157,8 @@ describe('UHP harnesses', () => {
     expect((await send('DELETE', `/harnesses/${harness.id}`, alice.headers)).statusCode).toBe(404)
   })
 
-  test('a runnerGroup over 64 characters answers 400', async () => {
-    const res = await send('POST', '/harnesses', alice.headers, { ...harnessBody(), runnerGroup: 'g'.repeat(65) })
+  test('a runnerGroup over 255 characters answers 400', async () => {
+    const res = await send('POST', '/harnesses', alice.headers, { ...harnessBody(), runnerGroup: 'g'.repeat(256) })
 
     expect(res.statusCode).toBe(400)
     expect(res.json().error).toMatchObject({ code: 'invalid_input', param: 'runnerGroup' })

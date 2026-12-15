@@ -53,7 +53,7 @@ afterAll(async () => {
 // a runner of a new group, or the one of token reconnecting, connected and welcomed; its frames arrive in order
 // through next(), and the acks it gets in acks
 const connectRunner = async (group = `macs-${crypto.randomUUID().slice(0, 8)}`, token?: string) => {
-  token ??= await app.runnerRegistry.create(user!.id, group, 'mac-1')
+  token ??= (await app.runnerRegistry.create(user!.id, group, 'mac-1')).token
   const socket = new WebSocket(`${origin.replace('http', 'ws')}/uhp/runner`, {
     headers: { authorization: `Bearer ${token}` },
     protocols: [SUBPROTOCOL],
@@ -83,8 +83,7 @@ const connectRunner = async (group = `macs-${crypto.randomUUID().slice(0, 8)}`, 
 
 // a runner that last said hello, whose uhp:runner key names pod, with no socket on this pod
 const registerRunner = async (group: string, pod: string) => {
-  const token = await app.runnerRegistry.create(user!.id, group, 'mac-1')
-  const { id } = (await app.runnerRegistry.verify(token))!
+  const { id } = await app.runnerRegistry.create(user!.id, group, 'mac-1')
   await app.runnerRegistry.recordHello(id, HELLO)
   await app.redis.hset(`uhp:runner:${id}`, { pod, connectionId: 'elsewhere', slots: 1, running: 0 })
   return id
@@ -413,6 +412,24 @@ describe('POST /api/v1/responses', () => {
     // every pod sweeps: a second sweep leaves the failed response as it is
     await app.uhp.recorder.sweep()
     expect((await followAll(response.id)).filter(event => event.type === 'response.failed')).toHaveLength(1)
+  })
+
+  test("a deleted runner's turn fails ch_runner_lost at the next sweep, though its socket is still open", async () => {
+    const deleted = await connectRunner()
+    const pending = post({ metadata: { harness_id: await newHarness(deleted.group) }, input: 'Say hello' })
+    const { turn_id } = await deleted.next()
+    deleted.send(...answer(turn_id, 'Hello').slice(0, 1))
+    while (deleted.acks.length < 1) await Bun.sleep(10)
+    const { id } = (await app.runnerRegistry.verify(deleted.token))!
+
+    await app.runnerRegistry.delete(id)
+    await app.uhp.recorder.sweep()
+
+    expect(await (await pending).json()).toMatchObject({
+      status: 'failed',
+      error: { type: 'server_error', code: 'ch_runner_lost' },
+    })
+    deleted.socket.close()
   })
 
   test('a runner still connected keeps its turn, though its last_seen_at is past UHP_RUNNER_GRACE_MS', async () => {

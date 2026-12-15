@@ -1,7 +1,7 @@
 import { Type } from 'typebox'
 
 export const CreateRunnerBody = Type.Object({
-  group: Type.String({ minLength: 1, maxLength: 64, pattern: '\\S' }),
+  group: Type.String({ minLength: 1, maxLength: 255, pattern: '\\S' }),
   name: Type.String({ minLength: 1, maxLength: 100, pattern: '\\S' }),
 })
 

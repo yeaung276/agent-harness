@@ -28,7 +28,7 @@ export const HarnessBody = Type.Object(
   {
     name: Type.String({ minLength: 1 }),
     base: Type.String(),
-    runnerGroup: Type.String({ minLength: 1, maxLength: 64 }),
+    runnerGroup: Type.String({ minLength: 1, maxLength: 255 }),
     defaultModel: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     default_model: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     systemPrompt: Type.Optional(Type.String()),

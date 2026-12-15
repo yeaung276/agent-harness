@@ -40,10 +40,9 @@ const claude = (models: string[], ready = true): RunnerBase => ({
 
 // a runner of the group that last said hello with these bases; live while it holds its uhp:runner key
 const addRunner = async (group: string, bases: RunnerBase[], live: boolean) => {
-  const token = await app.runnerRegistry.create(userId, group, `runner-${crypto.randomUUID()}`)
-  const runner = await app.runnerRegistry.verify(token)
-  await app.runnerRegistry.recordHello(runner!.id, { hostname: 'mac', slots: 1, bases })
-  if (live) await app.redis.hset(`uhp:runner:${runner!.id}`, { pod: 'server-a', connectionId: 'conn-a' })
+  const runner = await app.runnerRegistry.create(userId, group, `runner-${crypto.randomUUID()}`)
+  await app.runnerRegistry.recordHello(runner.id, { hostname: 'mac', slots: 1, bases })
+  if (live) await app.redis.hset(`uhp:runner:${runner.id}`, { pod: 'server-a', connectionId: 'conn-a' })
 }
 
 describe('uhp-harnesses service', () => {

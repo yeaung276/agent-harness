@@ -1,15 +1,47 @@
-export {
-  type ActedPage,
-  Browser,
-  type NavigatedPage,
-  type Page,
-  type PageRef,
-  type RunResult,
-  type WaitFor,
-} from './browser.js'
-export { Client, type ClientOptions, type CreateSandboxOptions } from './client.js'
-export { CodeHarnessError, type CodeHarnessErrorCode } from './errors.js'
-export { createBrowserUseMiddleware } from './integration/langchain/browser-use.js'
-export { createCodeHarnessMiddleware } from './integration/langchain/code-harness.js'
-export { createSkillUseMiddleware } from './integration/langchain/skill-use.js'
-export { Sandbox, type LaunchOptions, type SandboxOptions } from './sandbox.js'
+export { HarnessClient } from './core'
+export type {
+  ActedPage,
+  BrowserClient,
+  BrowserSession,
+  CallOptions,
+  ClientOptions,
+  ExecResult,
+  FileContent,
+  Harness,
+  Harnesses,
+  HarnessErrorCode,
+  HarnessInput,
+  HarnessModels,
+  HttpClient,
+  HttpOptions,
+  InputItem,
+  InputMessage,
+  McpServer,
+  NavigatedPage,
+  Network,
+  OutputItem,
+  OutputText,
+  Page,
+  PageRef,
+  ResponseRequest,
+  Responses,
+  Role,
+  Runner,
+  RunnerBase,
+  RunResult,
+  SandboxClient,
+  Screenshot,
+  ServerEvent,
+  SessionCancel,
+  Skill,
+  SummaryText,
+  TerminalEvent,
+  TextPart,
+  Turn,
+  UhpClient,
+  UhpEvent,
+  UhpResponse,
+  Uploaded,
+  WaitFor,
+  Workspace,
+} from './core'
