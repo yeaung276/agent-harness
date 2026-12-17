@@ -108,11 +108,13 @@ beforeAll(async () => {
 })
 
 afterEach(async () => {
-  for (const sandbox of sandboxes.splice(0)) {
-    await sandbox.kill()
-    await sandbox.deleteLogs()
-  }
-})
+  await Promise.all(
+    sandboxes.splice(0).map(async sandbox => {
+      await sandbox.kill()
+      await sandbox.deleteLogs()
+    })
+  )
+}, 15_000)
 
 afterAll(async () => {
   await rm(root, { recursive: true, force: true })

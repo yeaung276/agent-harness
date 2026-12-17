@@ -148,6 +148,8 @@ export const createSandbox = async (
           'bash',
           '-c',
           'set -e; mount -t proc proc /proc; printf "%s" "$1" | nft -f -; shift; ' +
+            'for conf in /proc/sys/net/ipv6/conf/*/disable_ipv6; do case $conf in */all/* | */default/* | */lo/*) ;; ' +
+            '*) echo 1 2>/dev/null >"$conf" || true ;; esac; done; ' +
             'for fd in /proc/$$/fd/*; do fd=${fd##*/}; if [ "$fd" -gt 2 ]; then exec {fd}>&-; fi; done; exec "$@"',
           'bash',
           'table inet sandbox { set allowed { type ipv4_addr; }; ' +
