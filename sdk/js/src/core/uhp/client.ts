@@ -1,4 +1,5 @@
 import { type CallOptions, type ClientOptions, HttpClient } from '../https'
+import { UhpError } from './error'
 import { Harnesses } from './harnesses/client'
 import { Responses } from './responses/client'
 import type { Runner } from './types'
@@ -6,35 +7,33 @@ import type { Runner } from './types'
 export class UhpClient {
   readonly harnesses: Harnesses
   readonly responses: Responses
+  readonly #http: HttpClient
 
   constructor(options: ClientOptions) {
-    const http = options.http ?? new HttpClient(options)
-    this.harnesses = new Harnesses(http)
-    this.responses = new Responses(http)
+    this.#http = options.http ?? new HttpClient(options)
+    this.harnesses = new Harnesses(this.#http)
+    this.responses = new Responses(this.#http)
   }
 
-  // Mocked: the harness has no runners API yet.
-  async register(group: string, name: string, _options: CallOptions = {}): Promise<{ id: string; token: string }> {
-    const bytes = crypto.getRandomValues(new Uint8Array(32))
+  async register(group: string, name: string, { signal }: CallOptions = {}): Promise<{ id: string; token: string }> {
+    const response = await this.#http.request('POST', '/uhp-runners', {
+      body: { group, name },
+      error: UhpError,
+      signal,
+    })
 
-    return { id: crypto.randomUUID(), token: `rnr_${Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')}` }
+    return response.json() as Promise<{ id: string; token: string }>
   }
 
-  // Mocked, as register is.
-  async unregister(id: string, _options: CallOptions = {}): Promise<void> {}
+  async unregister(id: string, { signal }: CallOptions = {}): Promise<void> {
+    await this.#http.request('DELETE', runnerPath(id), { error: UhpError, signal })
+  }
 
-  // Mocked, as register is.
-  async describe(id: string, _options: CallOptions = {}): Promise<Runner> {
-    return {
-      id,
-      online: true,
-      hostname: `runner-${id.slice(0, 8)}.local`,
-      slots: 2,
-      bases: [
-        { base: 'claude-code', version: '2.1.12', ready: true },
-        { base: 'codex', version: '0.46.0', ready: false, reason: 'codex not logged in' },
-      ],
-      lastSeenAt: new Date().toISOString(),
-    }
+  async describe(id: string, { signal }: CallOptions = {}): Promise<Runner> {
+    const response = await this.#http.request('GET', runnerPath(id), { error: UhpError, signal })
+
+    return response.json() as Promise<Runner>
   }
 }
+
+const runnerPath = (id: string) => `/uhp-runners/${encodeURIComponent(id)}`
