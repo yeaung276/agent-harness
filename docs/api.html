@@ -1696,7 +1696,7 @@
 }</code></pre>
 <p>Both are trimmed. <code>name</code> is unique within its group.</p>
 <h4>Response 201</h4>
-<p><code>id</code>, the runner's id, and <code>token</code>: <code>rnr_</code> followed by 32 random bytes, base64url. The token is in this response only; the server keeps its hash, so it can't be shown again. The runner connects with it: <code>code-harness-runner install --server &lt;PUBLIC_URL&gt; --token &lt;token&gt;</code>.</p>
+<p><code>id</code>, the runner's id, and <code>token</code>: <code>rnr_</code> followed by 32 random bytes, base64url. The token is in this response only; the server keeps its hash, so it can't be shown again. The runner connects with it: <code>npx @code-harness/runner install --server &lt;PUBLIC_URL&gt; --token &lt;token&gt;</code>.</p>
 <h4>Errors · 400</h4>
 <p><code>group</code> or <code>name</code> is missing, blank or too long. Fastify's validation body: <code>statusCode</code>, <code>code</code>, <code>error</code>, <code>message</code>.</p>
 <h4>Errors · 409</h4>
@@ -1742,7 +1742,7 @@
   }
 }</code></pre>
 <h4>Response 204</h4>
-<p>No body. Its token stops working at once, and a connected runner is disconnected within 10 seconds. Its <code>in_progress</code> turns end <code>failed</code> with <code>ch_runner_lost</code>; its other responses stay readable. The runner stays installed on its machine until <code>code-harness-runner uninstall</code> is run there.</p>
+<p>No body. Its token stops working at once, and a connected runner is disconnected within 10 seconds. Its <code>in_progress</code> turns end <code>failed</code> with <code>ch_runner_lost</code>; its other responses stay readable. The runner stays installed on its machine until <code>npx @code-harness/runner uninstall</code> is run there.</p>
 <h4>Errors · 404</h4>
 <p>No runner has this id.</p>
   </div>

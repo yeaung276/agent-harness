@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process'
-import { access, chmod, mkdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { access, chmod, cp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { homedir, hostname, tmpdir, userInfo } from 'node:os'
-import { dirname, join, resolve, sep } from 'node:path'
+import { homedir, hostname, userInfo } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { promisify, styleText } from 'node:util'
 
 import { detectBases, HELP } from './bases.ts'
@@ -13,6 +13,8 @@ const LOG_FILE = 'runner.log'
 const NAME = 'code-harness-runner'
 const LAUNCHD_LABEL = 'com.code-harness.runner'
 const SYSTEMD_UNIT = `${NAME}.service`
+const APP_DIR = 'app'
+const PACKAGE_DIR = join(import.meta.dirname, '..')
 const { version } = createRequire(import.meta.url)('../package.json') as { version: string }
 const execFileAsync = promisify(execFile)
 
@@ -147,10 +149,6 @@ const serviceOf = () => {
 
 export const install = async (options: RunnerOptions) => {
   const service = serviceOf()
-  const entry = await realpath(process.argv[1]!)
-  if (entry.startsWith(await realpath(tmpdir())) || entry.includes(`${sep}_npx${sep}`))
-    throw new Error(`install needs a global install. Run: npm i -g @code-harness/runner
-then: code-harness-runner install --server … --token …`)
   const home = resolve(options.home)
 
   const bases = await detectBases(options.bases, options.models)
@@ -199,8 +197,17 @@ then: code-harness-runner install --server … --token …`)
   await chmod(config, 0o600)
   show('saved', config)
 
+  const app = join(home, APP_DIR)
+  await rm(app, { recursive: true, force: true })
+  await cp(join(PACKAGE_DIR, 'dist'), join(app, 'dist'), { recursive: true })
+  await cp(join(PACKAGE_DIR, 'package.json'), join(app, 'package.json'))
+  show('copied', app)
+
   await mkdir(dirname(file), { recursive: true })
-  await writeFile(file, service.content([process.execPath, entry, '--home', home], process.env.PATH ?? '', home))
+  await writeFile(
+    file,
+    service.content([process.execPath, join(app, 'dist', 'index.js'), '--home', home], process.env.PATH ?? '', home)
+  )
   for (const command of service.register(file)) {
     const { code, stderr } = await exec(command)
     if (code !== 0) throw new Error(`${command.join(' ')} exited ${code}: ${stderr}`)
@@ -213,18 +220,25 @@ export const uninstall = async (options: { home: string }) => {
   const home = resolve(options.home)
   const file = service.file(home)
   const config = join(home, CONFIG_FILE)
+  const app = join(home, APP_DIR)
 
   const hadService = await removeService(service, file)
   const hadConfig = await access(config).then(
     () => true,
     () => false
   )
+  const hadApp = await access(app).then(
+    () => true,
+    () => false
+  )
   await rm(config, { force: true })
+  await rm(app, { recursive: true, force: true })
 
-  if (!hadService && !hadConfig) return console.log('No runner is installed')
+  if (!hadService && !hadConfig && !hadApp) return console.log('No runner is installed')
   if (hadService) {
     show('stopped', 'the runner')
     show('removed', file)
   }
   if (hadConfig) show('removed', config)
+  if (hadApp) show('removed', app)
 }

@@ -134,8 +134,11 @@ describe.skipIf(!platform)('install and uninstall', () => {
     const file = platform!.file(user)
     const service = await Bun.file(file).text()
     expect(service).toContain(NODE_EXEC)
-    expect(service).toContain(INDEX)
-    expect(service).toContain(home)
+    expect(service).toContain(join(home, 'app', 'dist', 'index.js'))
+    expect(service).not.toContain(INDEX)
+    expect(stdout).toContain(`copied   ${join(home, 'app')}`)
+    expect(await Bun.file(join(home, 'app', 'dist', 'index.js')).exists()).toBe(true)
+    expect(await Bun.file(join(home, 'app', 'package.json')).exists()).toBe(true)
     expect(service).toContain(join(dir, 'bin'))
     expect(service).toContain('CH_RUNNER_SERVICE')
     expect(await recorded()).toEqual(platform!.installs(file))
@@ -169,24 +172,27 @@ describe.skipIf(!platform)('install and uninstall', () => {
     expect(await Bun.file(platform!.file(user)).exists()).toBe(false)
   })
 
-  test('install from a copy in the temp directory asks for a global install', async () => {
-    const copy = join(dir, 'temp-copy')
+  test('install from a copy that goes away, as npx keeps, runs the service from its own copy in home', async () => {
+    const copy = join(dir, 'npx-copy')
     await cp(join(PACKAGE, 'dist'), join(copy, 'dist'), { recursive: true })
     await cp(join(PACKAGE, 'package.json'), join(copy, 'package.json'))
     const url = serve()
 
-    const { stderr, exitCode } = await start(
+    const { exitCode } = await start(
       ['install', '--server', url, '--token', TOKEN, '--home', home],
       join(dir, 'bin'),
       join(copy, 'dist', 'index.js')
     )
+    await rm(copy, { recursive: true })
 
-    expect(exitCode).toBe(1)
-    expect(stderr).toContain('install needs a global install. Run: npm i -g @code-harness/runner')
-    expect(connections).toBe(0)
+    expect(exitCode).toBe(0)
+    const service = await Bun.file(platform!.file(user)).text()
+    expect(service).toContain(join(home, 'app', 'dist', 'index.js'))
+    expect(service).not.toContain(copy)
+    expect(await Bun.file(join(home, 'app', 'dist', 'index.js')).exists()).toBe(true)
   })
 
-  test('uninstall stops the service, and removes its file and runner.json', async () => {
+  test('uninstall stops the service, and removes its file, runner.json and the runner copy', async () => {
     const url = serve()
     await start(['install', '--server', url, '--token', TOKEN, '--home', home])
     await rm(calls)
@@ -197,9 +203,11 @@ describe.skipIf(!platform)('install and uninstall', () => {
     expect(exitCode).toBe(0)
     expect(stdout).toContain(`removed  ${file}`)
     expect(stdout).toContain(`removed  ${join(home, 'runner.json')}`)
+    expect(stdout).toContain(`removed  ${join(home, 'app')}`)
     expect(await recorded()).toEqual(platform!.uninstalls)
     expect(await Bun.file(file).exists()).toBe(false)
     expect(await Bun.file(join(home, 'runner.json')).exists()).toBe(false)
+    expect(await Bun.file(join(home, 'app', 'dist', 'index.js')).exists()).toBe(false)
   })
 
   test('uninstall with nothing installed says so', async () => {
