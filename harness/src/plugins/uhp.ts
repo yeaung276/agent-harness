@@ -36,7 +36,6 @@ export const uhp = fp(
       eventsTtlSeconds: app.config.UHP_EVENTS_TTL_SECONDS,
       defaultTimeoutSeconds: app.config.UHP_DEFAULT_TIMEOUT_SECONDS,
       defaultMaxStep: app.config.UHP_DEFAULT_MAX_STEP,
-      publicUrl: app.config.PUBLIC_URL,
     })
 
     const recorder = createUhpTurnRecorder({

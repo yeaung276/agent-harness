@@ -10,7 +10,7 @@ import { UhpError } from '../http-error.ts'
 import type { createTokenService } from '../tokens/index.ts'
 import type { createUHPRunnerRegistry } from '../uhp-runners/index.ts'
 import type { createUhpHarnessService } from '../uhp-harnesses/index.ts'
-import { isHostedSandbox, sandboxUrlOf } from '../uhp-harnesses/utils/uhp-harnesses.utils.ts'
+import { isHostedSandbox, sandboxWorkspaceOf } from '../uhp-harnesses/utils/uhp-harnesses.utils.ts'
 import {
   badInput,
   eventsKey,
@@ -77,7 +77,6 @@ export const createUhpResponseService = ({
   eventsTtlSeconds,
   defaultTimeoutSeconds,
   defaultMaxStep,
-  publicUrl,
 }: {
   db: Db
   redis: Redis
@@ -87,7 +86,6 @@ export const createUhpResponseService = ({
   eventsTtlSeconds: number
   defaultTimeoutSeconds: number
   defaultMaxStep: number
-  publicUrl: string
 }) => {
   const subscriber = redis.duplicate()
   const followers = new Map<string, Set<(data: string) => void>>()
@@ -357,12 +355,9 @@ export const createUhpResponseService = ({
         harness.mcpServers
           .filter(server => server.enabled !== false)
           .map(async server => {
-            const bearer = isHostedSandbox(publicUrl, server)
-              ? await tokens.issueTemporaryToken({
-                  subject: id,
-                  workspaceId: server.url.slice(sandboxUrlOf(publicUrl, '').length),
-                  expiresInSeconds: timeoutSeconds,
-                })
+            const workspaceId = isHostedSandbox(server) ? sandboxWorkspaceOf(server.url) : undefined
+            const bearer = workspaceId
+              ? await tokens.issueTemporaryToken({ subject: id, workspaceId, expiresInSeconds: timeoutSeconds })
               : server.auth
             return {
               name: server.name,

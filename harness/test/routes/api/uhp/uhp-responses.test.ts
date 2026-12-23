@@ -256,6 +256,22 @@ describe('POST /api/v1/responses', () => {
     expect(exp! - iat!).toBe(3600)
   })
 
+  test('a sandbox url sent with the harness gets a temporary token for the workspace it names, on any host', async () => {
+    const runner = await connectRunner()
+    const workspace = await app.services.workspaces.create(user!.id, `app-${crypto.randomUUID().slice(0, 8)}`)
+    const sandboxUrl = `https://x.example/mcp/sandboxes/${workspace.id}`
+    const harnessId = await newHarness(runner.group, { mcpServers: [{ name: 'sandbox', url: sandboxUrl }] })
+
+    const pending = post({ metadata: { harness_id: harnessId }, input: 'Say hello' })
+    const start = await runner.next()
+    runner.send(...answer(start.turn_id, 'Hello'))
+    expect((await pending).status).toBe(200)
+
+    expect(start.mcp_servers[0]).toMatchObject({ name: 'sandbox', url: sandboxUrl })
+    const token = start.mcp_servers[0].headers.Authorization.slice('Bearer '.length)
+    expect(await app.services.tokens.verifyTemporaryToken(token, workspace.id)).toBe(start.turn_id)
+  })
+
   test('streams the events from response.created, numbered from 0, ending with the one terminal event', async () => {
     const { res } = await runTask({ input: 'Say hello', stream: true })
 

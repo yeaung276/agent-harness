@@ -5,7 +5,6 @@ import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import { runners, uhpHarnesses, users } from '../../db/schema.ts'
 import type { Db } from '../../db/type.ts'
 import { logger } from '../../logger.ts'
-import { HttpError } from '../http-error.ts'
 import type { createUHPRunnerRegistry } from '../uhp-runners/index.ts'
 import { decrypt } from '../workspaces/crypto.ts'
 import type { createWorkspaceService } from '../workspaces/index.ts'
@@ -63,16 +62,12 @@ export const createUhpHarnessService = ({
     existing: McpServerInput[],
     { userId }: { userId: string }
   ) => {
-    const hosted = mcpServers.find(server => isHostedSandbox(publicUrl, server))
-    const existingHosted = existing.find(server => isHostedSandbox(publicUrl, server))
-
-    if (!hosted && existingHosted)
-      await workspaceService.delete(existingHosted.url!.slice(sandboxUrlOf(publicUrl, '').length)).catch(err => {
-        if (!(err instanceof HttpError && err.status === 404)) throw err
-      })
+    const hosted = mcpServers.find(isHostedSandbox)
+    const existingHosted = existing.find(isHostedSandbox)
 
     const url = hosted
-      ? (existingHosted?.url ??
+      ? (hosted.url ??
+        existingHosted?.url ??
         sandboxUrlOf(
           publicUrl,
           (await workspaceService.create(userId, `sandbox-${randomBytes(4).toString('hex')}`)).id

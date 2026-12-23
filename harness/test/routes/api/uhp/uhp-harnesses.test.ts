@@ -181,7 +181,7 @@ describe('UHP harnesses', () => {
     expect(res.json().mcpServers).toEqual(harness.mcpServers)
   })
 
-  test('removing the sandbox deletes its workspace, and a sandbox added later gets a new one', async () => {
+  test('removing the sandbox keeps its workspace, and a sandbox added later gets a new one', async () => {
     const harness = await create({ ...harnessBody(), mcpServers: [{ name: 'sandbox' }] })
     const workspaceId = harness.mcpServers[0].url.split('/').at(-1)
 
@@ -191,7 +191,7 @@ describe('UHP harnesses', () => {
       skills: [],
     })
     expect(removed.json().mcpServers).toEqual([])
-    await expect(app.services.workspaces.get(workspaceId)).rejects.toThrow()
+    expect((await app.services.workspaces.get(workspaceId)).id).toBe(workspaceId)
 
     const added = await send('PUT', `/harnesses/${harness.id}`, alice.headers, {
       ...harness,
@@ -201,19 +201,34 @@ describe('UHP harnesses', () => {
     expect(added.json().mcpServers[0].url).not.toBe(harness.mcpServers[0].url)
   })
 
-  test("a new harness sent another harness's sandbox url gets a workspace of its own", async () => {
+  test('a sandbox url is used as sent, on create and on save, and the workspace it replaces is kept', async () => {
     const other = await create({ ...harnessBody(), mcpServers: [{ name: 'sandbox' }] })
 
     const harness = await create({ ...harnessBody(), mcpServers: [other.mcpServers[0]] })
+    expect(harness.mcpServers[0].url).toBe(other.mcpServers[0].url)
 
-    expect(harness.mcpServers[0].url).toMatch(sandboxUrlPattern)
-    expect(harness.mcpServers[0].url).not.toBe(other.mcpServers[0].url)
+    const own = await create({ ...harnessBody(), mcpServers: [{ name: 'sandbox' }] })
+    const ownWorkspaceId = own.mcpServers[0].url.split('/').at(-1)
+    const saved = await send('PUT', `/harnesses/${own.id}`, alice.headers, {
+      ...own,
+      mcpServers: [other.mcpServers[0]],
+    })
+    expect(saved.json().mcpServers[0].url).toBe(other.mcpServers[0].url)
+    expect((await app.services.workspaces.get(ownWorkspaceId)).id).toBe(ownWorkspaceId)
   })
 
-  test("a sandbox at another server's url is one more remote MCP server, kept as sent", async () => {
-    const mcpServers = [{ name: 'sandbox', url: 'https://x.example/mcp' }]
-
+  test('a sandbox url on another host is used as sent, and one that names no workspace answers 422', async () => {
+    const mcpServers = [
+      { name: 'sandbox', url: 'https://x.example/mcp/sandboxes/7b1e4c2a-5d6f-4a8b-9c0d-1e2f3a4b5c6d' },
+    ]
     expect((await create({ ...harnessBody(), mcpServers, skills: [] })).mcpServers).toEqual(mcpServers)
+
+    const res = await send('POST', '/harnesses', alice.headers, {
+      ...harnessBody(),
+      mcpServers: [{ name: 'sandbox', url: 'https://x.example/mcp' }],
+    })
+    expect(res.statusCode).toBe(422)
+    expect(res.json().error).toMatchObject({ code: 'invalid_input', param: 'mcpServers.0.url' })
   })
 
   test("disabledTools takes the base's own tool names and the sandbox tools' names as they are", async () => {

@@ -25,6 +25,7 @@ const FIELDS = new Set([
 ])
 const NOT_IN_MCP_NAME = /[^A-Za-z0-9_]+/g
 const NOT_IN_SKILL_FOLDER = /[^A-Za-z0-9_-]+/g
+const SANDBOX_PATH = /\/mcp\/sandboxes\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
 
 export const BASE_LABELS: Record<string, string> = { 'claude-code': 'Claude Code', codex: 'Codex' }
 
@@ -42,9 +43,9 @@ export const notFound = (id: string) => new UhpError(404, 'harness_not_found', `
 export const sandboxUrlOf = (publicUrl: string, workspaceId: string) =>
   `${publicUrl.replace(/\/+$/, '')}/mcp/sandboxes/${workspaceId}`
 
-// a sandbox entry without a url, or with this server's sandbox url
-export const isHostedSandbox = (publicUrl: string, server: McpServerInput) =>
-  server.name === 'sandbox' && (server.url === undefined || server.url.startsWith(sandboxUrlOf(publicUrl, '')))
+export const isHostedSandbox = (server: McpServerInput) => server.name === 'sandbox'
+
+export const sandboxWorkspaceOf = (url: string) => URL.parse(url)?.pathname.match(SANDBOX_PATH)?.[1]
 
 export const assertHarnessFields = (body: object) => {
   const field = Object.keys(body).find(key => !FIELDS.has(key))
@@ -80,6 +81,8 @@ export const assertMcpServers = (mcpServers: McpServerInput[], base: string) => 
       )
     if (server.url === undefined && server.name !== 'sandbox')
       throw invalid(`mcpServers.${i}.url`, `MCP server '${server.name}' needs a url.`)
+    if (server.url !== undefined && isHostedSandbox(server) && !sandboxWorkspaceOf(server.url))
+      throw invalid(`mcpServers.${i}.url`, "The sandbox's url is <server>/mcp/sandboxes/<workspace id>.")
   }
 }
 
